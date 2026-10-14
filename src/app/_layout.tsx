@@ -1,0 +1,44 @@
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { View } from "react-native";
+
+import { Iris } from "@/components/Iris";
+import { useChecks } from "@/state/checks";
+import { useProfile } from "@/state/profile";
+import { useSettings } from "@/state/settings";
+import { useHydrated } from "@/state/storage";
+import { useTheme } from "@/theme";
+import { fontAssets } from "@/theme/fonts";
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
+const SAVED = [useSettings, useProfile, useChecks];
+
+export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts(fontAssets);
+  const hydrated = useHydrated(SAVED);
+  const ready = (fontsLoaded || !!fontError) && hydrated;
+  const { c, dark } = useTheme();
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  if (!ready) return null;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.paper }}>
+      <StatusBar style={dark ? "light" : "dark"} />
+      {/* Screens swap instantly in the design, so no push animation. */}
+      <Stack screenOptions={{ headerShown: false, animation: "none", contentStyle: { backgroundColor: c.paper } }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="capture" />
+      </Stack>
+      <Iris />
+    </View>
+  );
+}
