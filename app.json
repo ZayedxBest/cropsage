@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "cropsage",
     "slug": "cropsage",
@@ -34,7 +34,14 @@
         }
       ],
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "CropSage uses the camera to photograph your plants and fields.",
+          "photosPermission": "CropSage opens your photos so you can check a plant or field."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
