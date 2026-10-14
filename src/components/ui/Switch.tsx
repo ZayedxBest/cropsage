@@ -15,11 +15,13 @@ export function Switch({ value, onChange, label }: { value: boolean; onChange: (
           style={[
             StyleSheet.absoluteFill,
             styles.on,
-            { experimental_backgroundImage: `linear-gradient(180deg, ${c.frondHi}, ${c.frond})` },
+            { backgroundColor: c.frond, experimental_backgroundImage: `linear-gradient(180deg, ${c.frondHi}, ${c.frond})` },
             { opacity: value ? 1 : 0, transitionProperty: "opacity", transitionDuration: 220 * m, transitionTimingFunction: "ease-out" },
           ]}
         />
+        {/* Re-created when the language flips, so the knob jumps to its new side instead of flinging across. */}
         <Animated.View
+          key={rtl ? "rtl" : "ltr"}
           style={[
             styles.knob,
             rtl ? { right: 4 } : { left: 4 },

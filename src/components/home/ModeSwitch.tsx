@@ -29,6 +29,7 @@ export function ModeSwitch({ mode, onChange }: Props) {
     >
       {w > 0 && (
         <Animated.View
+          key={rtl ? "rtl" : "ltr"}
           pointerEvents="none"
           style={[
             styles.thumb,

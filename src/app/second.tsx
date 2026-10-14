@@ -137,7 +137,7 @@ function HowCard({ onOpen }: { onOpen: () => void }) {
         <View style={[styles.squad, row(rtl)]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {(["sprout", "hat", "leaf"] as const).map((k, i) => (
             <Animated.View
-              key={`${k}-${go}`}
+              key={`${k}-${go}-${rtl ? "rtl" : "ltr"}`}
               style={[
                 styles.hcA,
                 i ? (rtl ? { marginRight: -22 } : { marginLeft: -22 }) : null,

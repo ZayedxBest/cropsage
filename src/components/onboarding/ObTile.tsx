@@ -77,6 +77,7 @@ export function Tick({ on, style }: { on: boolean; style?: StyleProp<ViewStyle> 
   const { c, rtl, reduceMotion } = useTheme();
   return (
     <Animated.View
+      key={rtl ? "rtl" : "ltr"}
       pointerEvents="none"
       style={[
         styles.tick,

@@ -42,6 +42,7 @@ export function Lens({ mode, compact, rotation }: Props) {
       <View style={{ width: L, height: L, borderRadius: L / 2, boxShadow: `0 0 0 10px ${c.film}, 0 0 0 11px ${c.line}` }}>
         <View style={[styles.lens, { width: L, height: L, borderRadius: L / 2 }]}>
           <Animated.View
+            key={rtl ? "rtl" : "ltr"}
             style={[
               styles.track,
               { width: 2 * L, height: L, flexDirection: rtl ? "row-reverse" : "row" },

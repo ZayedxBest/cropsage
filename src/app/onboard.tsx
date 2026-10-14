@@ -384,6 +384,7 @@ export default function Onboard() {
           accessibilityValue={{ min: 1, max: OB_STEPS, now: st + 1 }}
         >
           <Animated.View
+            key={rtl ? "rtl" : "ltr"}
             style={[
               styles.progFill,
               keySkin(c.frondHi, c.frond, c.frondDeep, 0, false, 0),

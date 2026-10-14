@@ -115,7 +115,7 @@ export default function Result() {
             </Text>
             <View style={[styles.sbBar, { backgroundColor: c.line }]}>
               <Animated.View
-                key={run}
+                key={`${run}-${rtl ? "rtl" : "ltr"}`}
                 style={[
                   styles.sbFill,
                   { experimental_backgroundImage: `linear-gradient(90deg, ${c.amberHi}, ${c.amber})`, backgroundColor: c.amber },

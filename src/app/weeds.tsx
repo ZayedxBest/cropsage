@@ -121,6 +121,7 @@ export default function Weeds() {
                   style={[StyleSheet.absoluteFill, popped[i] && !reduceMotion && { animationName: boxIn, animationDuration: "420ms", animationTimingFunction: css.pop }]}
                 >
                   <Animated.View
+                    key={rtl ? "rtl" : "ltr"}
                     style={[
                       styles.badge,
                       rtl ? { right: -20 } : { left: -20 },
@@ -148,6 +149,7 @@ export default function Weeds() {
             </Meta>
             <View style={[styles.sbBar, { backgroundColor: "rgba(255,255,255,0.14)" }]}>
               <Animated.View
+                key={rtl ? "rtl" : "ltr"}
                 style={[
                   styles.sbFill,
                   { backgroundColor: c.amber, experimental_backgroundImage: `linear-gradient(90deg, ${c.amberHi}, ${c.amber})` },

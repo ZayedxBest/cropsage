@@ -61,7 +61,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         accessibilityLabel={t("navMain")}
       >
         <View style={[styles.inner, { flexDirection: rtl ? "row-reverse" : "row" }]}>
-          <Animated.View style={[styles.ind, { width: tabW }, rtl ? { right: 6 } : { left: 6 }, indStyle]}>
+          <Animated.View key={rtl ? "rtl" : "ltr"} style={[styles.ind, { width: tabW }, rtl ? { right: 6 } : { left: 6 }, indStyle]}>
             <LinearGradient colors={["#3E3226", "#30261D"]} style={StyleSheet.absoluteFill} />
             <View style={styles.indLip} />
           </Animated.View>

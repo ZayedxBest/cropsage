@@ -67,6 +67,7 @@ export function MeetExperts() {
       <View style={[styles.stage, row(rtl)]} onLayout={(e) => setStageW(e.nativeEvent.layout.width)}>
         {stageW > 0 && (
           <Animated.View
+            key={rtl ? "rtl" : "ltr"}
             pointerEvents="none"
             style={[
               styles.spot,
