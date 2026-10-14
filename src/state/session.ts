@@ -16,6 +16,8 @@ type SessionStore = {
   toast: { msg: string; key: number } | null;
   /** The splash plays once per app launch. */
   splashShown: boolean;
+  /** My checks filter (`S.hFilter`). */
+  hFilter: "all" | "leaf" | "field";
   setHomeMode: (m: HomeMode) => void;
   setPending: (p: Pending) => void;
   setMode: (m: HomeMode) => void;
@@ -33,6 +35,7 @@ export const useSession = create<SessionStore>()((set) => ({
   iris: null,
   toast: null,
   splashShown: false,
+  hFilter: "all",
   setHomeMode: (homeMode) => set({ homeMode }),
   setPending: (pending) => set({ pending }),
   setMode: (mode) => set({ mode }),

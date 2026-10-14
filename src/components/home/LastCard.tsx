@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 
-import type { Lang } from "@/i18n";
+import { dayLabel } from "@/lib/dates";
+import { openCheck } from "@/lib/nav";
 import { useChecks } from "@/state/checks";
 import { body, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
@@ -45,8 +46,7 @@ export function LastCard() {
         style={styles.mainHit}
         onPressIn={() => setPressed(true)}
         onPressOut={() => setPressed(false)}
-        // Opening a saved check needs the result screens, which are not ported yet.
-        onPress={() => {}}
+        onPress={() => openCheck(last, "home")}
         accessibilityRole="button"
       >
         <Animated.View
@@ -82,22 +82,6 @@ export function LastCard() {
       </Pressable>
     </View>
   );
-}
-
-/**
- * `dayLabel(ts)` from the design. The design also asks for a "yesterday" string that its text
- * tables don't have, so yesterday falls through to the plain date here.
- */
-function dayLabel(ts: number, lang: Lang, today: string) {
-  const d = new Date(ts || Date.now());
-  const n = new Date();
-  const k = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  if (Math.round((k(n) - k(d)) / 864e5) === 0) return today;
-  try {
-    return d.toLocaleDateString(lang === "ar" ? "ar-AE" : "en-GB", { day: "numeric", month: "long" });
-  } catch {
-    return d.toDateString();
-  }
 }
 
 const styles = StyleSheet.create({

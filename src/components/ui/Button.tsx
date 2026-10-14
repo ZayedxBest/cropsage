@@ -25,6 +25,8 @@ type Props = {
   minHeight?: number;
   fontSize?: number;
   accessibilityLabel?: string;
+  /** Hug the label instead of filling the row (`.empty-state .btn{width:auto;padding:0 26px}`). */
+  inline?: boolean;
 };
 
 /**
@@ -32,7 +34,7 @@ type Props = {
  * lip that collapses when pressed. Line and text buttons shrink slightly instead.
  */
 export const Btn = forwardRef<View, Props>(function Btn(
-  { variant, label, sub, icon, color, onPress, disabled, disabledOpacity = 0.4, style, minHeight = 64, fontSize = 19, accessibilityLabel },
+  { variant, label, sub, icon, color, onPress, disabled, disabledOpacity = 0.4, style, minHeight = 64, fontSize = 19, accessibilityLabel, inline },
   ref,
 ) {
   const { c, z, dark, rtl, highContrast, reduceMotion } = useTheme();
@@ -76,6 +78,7 @@ export const Btn = forwardRef<View, Props>(function Btn(
           styles.btn,
           { minHeight: (variant === "text" ? 52 : minHeight) * z, opacity: disabled ? disabledOpacity : 1 },
           icon ? [row(rtl), styles.row] : null,
+          inline ? styles.inline : null,
           skin,
           motion,
           {
@@ -127,6 +130,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   row: { gap: 10 },
+  inline: { width: "auto", paddingVertical: 0, paddingHorizontal: 26 },
   col: { alignItems: "center", gap: 1 },
   label: { textAlign: "center" },
   sub: { fontFamily: body[400], opacity: 0.85, textAlign: "center" },
