@@ -1,5 +1,9 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import Animated, { useAnimatedProps, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
+
+import { useTheme } from "@/theme";
+import { ease } from "@/theme/motion";
 
 // Stand-in photos and home lens art from design/cropsage-v2.html.
 
@@ -8,8 +12,8 @@ const SPOTS: [number, number, number, number, number][] = [
   [108, 243, 7, 5, 0], [196, 222, 10, 7, -15], [305, 110, 6, 5, 30],
 ];
 
-/** `leafSVG()`: a tomato leaf with blight spots. `rings` draws the amber found-spot rings. */
-export function LeafPhoto({ rings = false }: { rings?: boolean }) {
+/** `leafSVG()`: a tomato leaf with blight spots. `rings` says which amber found-spot rings show (one per spot). */
+export function LeafPhoto({ rings }: { rings?: boolean[] }) {
   return (
     <Svg width="100%" height="100%" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
       <Rect width={400} height={300} fill="#2F4A26" />
@@ -30,13 +34,43 @@ export function LeafPhoto({ rings = false }: { rings?: boolean }) {
           <Ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#6B4520" />
           <Ellipse cx={x} cy={y} rx={rx * 0.62} ry={ry * 0.62} fill="none" stroke="#3A2410" strokeWidth={1.6} />
           <Ellipse cx={x} cy={y} rx={rx * 0.28} ry={ry * 0.28} fill="#3A2410" />
-          {rings && <Ellipse cx={x} cy={y} rx={rx + 14} ry={ry + 14} fill="none" stroke="#E9A23B" strokeWidth={3.5} />}
+          {rings && <Ring cx={x} cy={y} rx={rx + 14} ry={ry + 14} seen={!!rings[i]} />}
         </G>
       ))}
     </Svg>
   );
 }
 
+const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
+
+/** `.lring`: hidden until seen, then pops in from double size (`ringIn`, 420ms). */
+function Ring({ cx, cy, rx, ry, seen }: { cx: number; cy: number; rx: number; ry: number; seen: boolean }) {
+  const { reduceMotion } = useTheme();
+  // 0 = hidden, 1 = in place. Shown on first render without a pop.
+  const p = useSharedValue(seen ? 1 : 0);
+  useEffect(() => {
+    if (!seen) p.value = 0;
+    else if (reduceMotion) p.value = 1;
+    else if (p.value < 1) p.value = withTiming(1, { duration: 420, easing: ease.pop });
+  }, [seen, reduceMotion, p]);
+  const props = useAnimatedProps(() => {
+    const s = 2 - p.value;
+    return { rx: rx * s, ry: ry * s, strokeWidth: 3.5 * s, opacity: Math.min(1, Math.max(0, p.value)) };
+  });
+  return <AnimatedEllipse cx={cx} cy={cy} fill="none" stroke="#E9A23B" animatedProps={props} />;
+}
+
+/**
+ * Where each spot sits vertically (0 = top, 1 = bottom) when the leaf photo fills a `w`×`h` box
+ * with `slice`, so the scan can pop each ring as the beam passes it.
+ */
+export function spotFractions(w: number, h: number) {
+  const s = Math.max(w / 400, h / 300);
+  const offY = (h - 300 * s) / 2;
+  return SPOTS.map(([, y]) => Math.min(1, Math.max(0, (offY + y * s) / h)));
+}
+
+export const SPOT_COUNT = SPOTS.length;
 const WEED_PETALS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /** `fieldSVG()`: crop rows with three weeds. */
