@@ -113,6 +113,7 @@ export const Btn = forwardRef<View, Props>(function Btn(
 /** Gradient face, lit top edge and a lip of `lip` colour (`0 3px 0 var(--lip)`), collapsed while pressed. */
 export function keySkin(hi: string, lo: string, lip: string, shine: number, pressed = false, lipH = 3): ViewStyle {
   return {
+    backgroundColor: lo,
     experimental_backgroundImage: `linear-gradient(180deg, ${hi}, ${lo})`,
     boxShadow: pressed
       ? `inset 0 1px 0 rgba(255,255,255,${Math.max(0, shine - 0.04)}), 0 0 0 ${lip}`
