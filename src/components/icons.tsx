@@ -57,7 +57,71 @@ export const BulbIcon = ({ size = 22, color }: P) => (
   </Svg>
 );
 
-export const NavHomeIcon = ({ size = 26, color }: P) => (
+/** SB_CHECK / the crop check mark. */
+export const CheckIcon = ({ size = 16, color, w = 3.2 }: P & { w?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, w)}>
+    <Path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Svg>
+);
+
+export const PlusIcon = ({ size = 18, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 3)}>
+    <Path d="M12 5v14M5 12h14" />
+  </Svg>
+);
+
+export const XIcon = ({ size = 14, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 3)}>
+    <Path d="M6 6l12 12M18 6 6 18" />
+  </Svg>
+);
+
+/** CHEV_ROW (20px, stroke 2.4) and CHEV (12px, stroke 3). Flip in RTL. */
+export const ChevIcon = ({ size = 20, color, w = 2.4, flip }: P & { w?: number; flip?: boolean }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, w)} style={flip ? { transform: [{ scaleX: -1 }] } : undefined}>
+    <Path d="M9 6l6 6-6 6" />
+  </Svg>
+);
+
+/** The sun-like settings icon on Profile's link row. */
+export const SettingsSunIcon = ({ size = 24, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 2)}>
+    <Circle cx={12} cy={12} r={3.2} />
+    <Path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1" />
+  </Svg>
+);
+
+/** Speech bubble (`.hc-play`, welcome point 3). */
+export const ChatIcon = ({ size = 22, color, w = 2.2 }: P & { w?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, w)}>
+    <Path d="M4 5h16v10H9l-5 4z" />
+    <Path d="M8 9h8M8 12h5" />
+  </Svg>
+);
+
+export const BoltIcon = ({ size = 22, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 2.2)}>
+    <Path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+  </Svg>
+);
+
+/** STAR sparkle. */
+export const StarIcon = ({ size = 16, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
+    <Path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" />
+  </Svg>
+);
+
+/** Generic 24×24 line icon from raw path data (onboarding option icons). */
+export const PathIcon = ({ size = 24, color, d, w = 2 }: P & { d: string[]; w?: number }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, w)}>
+    {d.map((p) => (
+      <Path key={p} d={p} />
+    ))}
+  </Svg>
+);
+
+export const NavHomeIcon =({ size = 26, color }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill={color}>
     <Path d="M3 10.6 12 3.4l9 7.2V20a1.2 1.2 0 0 1-1.2 1.2H15v-6.2H9v6.2H4.2A1.2 1.2 0 0 1 3 20z" />
   </Svg>

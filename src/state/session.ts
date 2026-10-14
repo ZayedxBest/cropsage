@@ -10,22 +10,37 @@ type SessionStore = {
   pending: Pending;
   /** Scan mode chosen when the camera opens (`S.mode`). */
   mode: HomeMode;
+  /** The photo the farmer took (`S.photo`); null means the sample stand-in. */
+  photo: string | null;
   iris: IrisOrigin | null;
+  toast: { msg: string; key: number } | null;
+  /** The splash plays once per app launch. */
+  splashShown: boolean;
   setHomeMode: (m: HomeMode) => void;
   setPending: (p: Pending) => void;
   setMode: (m: HomeMode) => void;
+  setPhoto: (p: string | null) => void;
   startIris: (x: number, y: number) => void;
   clearIris: () => void;
+  setSplashShown: () => void;
 };
 
 export const useSession = create<SessionStore>()((set) => ({
   homeMode: "leaf",
   pending: null,
   mode: "leaf",
+  photo: null,
   iris: null,
+  toast: null,
+  splashShown: false,
   setHomeMode: (homeMode) => set({ homeMode }),
   setPending: (pending) => set({ pending }),
   setMode: (mode) => set({ mode }),
+  setPhoto: (photo) => set({ photo }),
   startIris: (x, y) => set({ iris: { x, y, key: Date.now() } }),
   clearIris: () => set({ iris: null }),
+  setSplashShown: () => set({ splashShown: true }),
 }));
+
+/** The design's `toast(m)`. */
+export const toast = (msg: string) => useSession.setState({ toast: { msg, key: Date.now() } });

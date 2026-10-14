@@ -10,10 +10,16 @@ const curves = {
   pop: [0.34, 1.56, 0.64, 1],
   /** .nav-ind, .ms-thumb */
   slide: [0.34, 1.32, 0.64, 1],
+  /** language pill, onboarding progress */
+  slideSoft: [0.34, 1.3, 0.64, 1],
   /** .lens-track */
   lens: [0.34, 1.18, 0.64, 1],
   /** .brackets rotation */
   brackets: [0.34, 1.4, 0.64, 1],
+  /** @keyframes shake */
+  shake: [0.36, 0.07, 0.19, 0.97],
+  /** .ob-prog / tile press */
+  bounce: [0.34, 1.45, 0.64, 1],
   /** .iris */
   iris: [0.65, 0, 0.35, 1],
 } as const;
