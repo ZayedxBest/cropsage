@@ -57,6 +57,9 @@ export const Btn = forwardRef<View, Props>(function Btn(
     skin = { borderWidth: highContrast ? 3 : 2, borderColor: fg, backgroundColor: "transparent" };
   }
 
+  // A disabled key loses its lip (`.ob-next:disabled{box-shadow:none}`).
+  if (disabled && key) skin = { ...skin, boxShadow: "none" };
+
   const motion: ViewStyle = key
     ? { transform: [{ translateY: pressed ? 3 : 0 }] }
     : { transform: [{ scale: pressed && !disabled ? 0.97 : 1 }] };

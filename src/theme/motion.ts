@@ -20,6 +20,10 @@ const curves = {
   shake: [0.36, 0.07, 0.19, 0.97],
   /** .ob-prog / tile press */
   bounce: [0.34, 1.45, 0.64, 1],
+  /** .meet-card swap */
+  cardSwap: [0.34, 1.25, 0.64, 1],
+  /** @keyframes fall (confetti) */
+  fall: [0.25, 0.6, 0.45, 1],
   /** .iris */
   iris: [0.65, 0, 0.35, 1],
 } as const;
