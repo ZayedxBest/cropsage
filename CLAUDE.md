@@ -12,7 +12,9 @@ CropSage is a React Native app built with Expo SDK 57, TypeScript and expo-route
 
 ## Where code lives
 
-- `src/app/` holds only screens and `_layout.tsx` files. Nothing else.
+- `src/app/` holds only screens, `_layout.tsx` files and Expo API route handlers (`src/app/api/*+api.ts`). Nothing else.
+- API route handlers stay thin: parse the request, call `src/server/`, return a `Response`.
+- `src/server/` is server-only code (AI providers, Supabase, secrets). The app must never import from `src/server/`; it calls the API routes through `src/lib/api.ts`.
 - Everything else goes elsewhere in `src/`:
   - `src/theme/`: colors (light, dark, high contrast), fonts and the theme hook
   - `src/i18n/`: English and Arabic text (`en.ts`, `ar.ts`), copied word for word from the `T` object in the design
