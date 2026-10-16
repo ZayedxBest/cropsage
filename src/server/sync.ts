@@ -1,10 +1,11 @@
 import { z } from "zod/v4";
 
+import { DISEASE_IDS } from "@/i18n/catalog";
 import { HttpError } from "./http";
-import type { Image } from "./providers/types";
-import { db, must, PHOTO_BUCKET } from "./supabase";
+import type { CleanImage } from "./image";
+import { getStore } from "./store";
 
-/** Profile as the app stores it (`src/state/profile.ts`). Kept loose so app-side additions don't break sync. */
+/** Profile as the app stores it (`src/state/profile.ts`). */
 export const ProfileInput = z.object({
   name: z.string().max(80),
   farm: z.string().max(120),
@@ -16,74 +17,81 @@ export const ProfileInput = z.object({
 });
 export type Profile = z.infer<typeof ProfileInput>;
 
-const MAX_RESULT_BYTES = 100_000;
+const Disease = z.enum(DISEASE_IDS);
+const Sure = z.enum(["not_sure", "fairly_sure", "sure"]);
+const Expert = z.enum(["sprout", "hat", "leaf"]);
+const Text = z.string().max(600);
+
+/** What a saved check holds, so it can be shown again. Checked against the disease list like a live answer. */
+const LeafResult = z.object({
+  kind: z.literal("leaf"),
+  first: z.union([
+    z.object({ recognized: z.literal(false) }),
+    z.object({ recognized: z.literal(true), diseaseId: Disease, healthy: z.boolean(), confidence: z.number().min(0).max(1), sureness: Sure }),
+  ]),
+  opinions: z.array(z.object({ expert: Expert, round: z.union([z.literal(1), z.literal(2)]), diseaseId: Disease, message: Text, sureness: Sure, changed: z.boolean() })).max(6),
+  verdict: z.object({
+    diseaseId: Disease,
+    sureness: Sure,
+    score: z.number().min(0).max(10),
+    decision: Text,
+    steps: z.array(z.string().max(200)).length(3),
+    agree: z.number().int().min(0).max(3),
+    voters: z.number().int().min(0).max(3),
+    replacesFirst: z.boolean(),
+  }),
+});
+const FieldResult = z.object({
+  kind: z.literal("field"),
+  weeds: z.array(z.object({ label: z.string().max(60).nullable(), x: z.number(), y: z.number(), w: z.number(), h: z.number() })).max(12),
+});
 
 export const CheckInput = z.object({
   /** Made on the phone so a retry never saves the same check twice. */
   id: z.uuid(),
-  kind: z.enum(["leaf", "field"]),
   ts: z.number().int().positive(),
-  /** Whatever the app needs to show the check again: the AI answer, debate and steps. */
-  result: z.record(z.string(), z.unknown()).refine((r) => JSON.stringify(r).length <= MAX_RESULT_BYTES, "Result is too large"),
+  result: z.discriminatedUnion("kind", [LeafResult, FieldResult]),
 });
 export type Check = z.infer<typeof CheckInput>;
 
-type CheckRow = { id: string; kind: "leaf" | "field"; ts: number; result: Record<string, unknown>; photo_path: string | null };
-
-const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
-/** Signed photo links last a day; the app asks again on the next sync. */
-const PHOTO_URL_TTL = 60 * 60 * 24;
+/** Signed photo links last ten minutes; the app asks again on the next sync. */
+const PHOTO_URL_TTL = 600;
 
 /** Everything saved for this device: profile and checks (newest first) with short-lived photo links. */
 export async function loadAll(deviceId: string) {
-  const [profile, checks] = await Promise.all([
-    db().from("profiles").select("data, updated_at").eq("device_id", deviceId).maybeSingle(),
-    db().from("checks").select("id, kind, ts, result, photo_path").eq("device_id", deviceId).order("ts", { ascending: false }).limit(500),
-  ]);
-  const p = must(profile) as { data: Profile; updated_at: string } | null;
-  const rows = (must(checks) ?? []) as CheckRow[];
-
-  const paths = rows.flatMap((r) => (r.photo_path ? [r.photo_path] : []));
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const signed = must(await db().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_URL_TTL));
-    for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
-  }
-
+  const store = getStore();
+  const [profile, rows] = await Promise.all([store.getProfile(deviceId), store.listChecks(deviceId)]);
+  const urls = await store.signPhotos(
+    rows.flatMap((r) => (r.photoPath ? [r.photoPath] : [])),
+    PHOTO_URL_TTL,
+  );
   return {
-    profile: p ? { ...p.data, updatedAt: p.updated_at } : null,
-    checks: rows.map((r) => ({ id: r.id, kind: r.kind, ts: r.ts, result: r.result, photoUrl: r.photo_path ? (urls.get(r.photo_path) ?? null) : null })),
+    profile: profile ? { ...profile.data, updatedAt: profile.updatedAt } : null,
+    checks: rows.map((r) => ({ id: r.id, ts: r.ts, result: r.result, photoUrl: r.photoPath ? (urls.get(r.photoPath) ?? null) : null })),
   };
 }
 
 export async function saveProfile(deviceId: string, profile: Profile) {
-  must(await db().from("profiles").upsert({ device_id: deviceId, data: profile, updated_at: new Date().toISOString() }));
+  await getStore().putProfile(deviceId, profile);
 }
 
-/** Save one check, uploading its photo first when there is one. Saving the same id again replaces it. */
-export async function saveCheck(deviceId: string, check: Check, photo: Image | null) {
+/** Save one check, storing its cleaned photo first. Saving the same id again replaces it. */
+export async function saveCheck(deviceId: string, check: Check, photo: CleanImage | null) {
+  const store = getStore();
+  // A check id belongs to exactly one device; refuse to overwrite someone else's.
+  const owner = await store.checkOwner(check.id);
+  if (owner && owner !== deviceId) throw new HttpError(409, "Check id already used");
+
   let photoPath: string | null = null;
   if (photo) {
-    photoPath = `${deviceId}/${check.id}.${EXT[photo.mimeType]}`;
-    const bytes = Uint8Array.from(atob(photo.data), (ch) => ch.charCodeAt(0));
-    must(await db().storage.from(PHOTO_BUCKET).upload(photoPath, bytes, { contentType: photo.mimeType, upsert: true }));
+    photoPath = `${deviceId}/${check.id}.jpg`;
+    await store.putPhoto(photoPath, photo.bytes);
   }
-
-  // A check id belongs to exactly one device; refuse to overwrite someone else's.
-  const existing = must(await db().from("checks").select("device_id").eq("id", check.id).maybeSingle()) as { device_id: string } | null;
-  if (existing && existing.device_id !== deviceId) throw new HttpError(409, "Check id already used");
-
-  must(
-    await db()
-      .from("checks")
-      .upsert({ id: check.id, device_id: deviceId, kind: check.kind, ts: check.ts, result: check.result, ...(photoPath ? { photo_path: photoPath } : null) }),
-  );
+  await store.upsertCheck({ id: check.id, deviceId, kind: check.result.kind, ts: check.ts, result: check.result, photoPath });
 }
 
 /** "Clear my checks": remove every check and its photo for this device. */
 export async function clearChecks(deviceId: string) {
-  const rows = must(await db().from("checks").select("photo_path").eq("device_id", deviceId)) as { photo_path: string | null }[];
-  const paths = rows.flatMap((r) => (r.photo_path ? [r.photo_path] : []));
-  if (paths.length) must(await db().storage.from(PHOTO_BUCKET).remove(paths));
-  must(await db().from("checks").delete().eq("device_id", deviceId));
+  const store = getStore();
+  await store.removePhotos(await store.deleteChecks(deviceId));
 }

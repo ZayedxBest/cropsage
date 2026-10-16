@@ -1,24 +1,19 @@
 import { z } from "zod/v4";
 
-import { ConfigError } from "./env";
-import { ExpertError, type Image } from "./providers/types";
-
-/** About 7.5 MB of image once decoded. */
-const MAX_IMAGE_BASE64 = 10_000_000;
+import { assertNoPublicSecrets, ConfigError } from "./env";
 
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
 }
 
-export const ImageInput = z.object({
-  data: z.string().min(100).max(MAX_IMAGE_BASE64),
-  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
-});
+/** Base64 JPEG from the app. The real type and size are checked again when it is decoded. */
+export const ImageInput = z.string().min(100).max(8_200_000);
 
 export const LangInput = z.enum(["en", "ar"]);
 
@@ -34,16 +29,41 @@ export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promi
   return parsed.data;
 }
 
-export const toImage = (i: z.infer<typeof ImageInput>): Image => ({ data: i.data.replace(/^data:[^,]+,/, ""), mimeType: i.mimeType });
+/** The caller's IP as seen by the host (Cloudflare on EAS Hosting), for per-IP limits. */
+export function clientIp(request: Request): string {
+  return (
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-real-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+    "unknown"
+  );
+}
 
 /** Turn any thrown error into a JSON error response without leaking internals. */
 export function errorResponse(e: unknown): Response {
-  if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
-  if (e instanceof ExpertError) return Response.json({ error: e.message, provider: e.provider }, { status: 502 });
+  if (e instanceof HttpError) {
+    return Response.json({ error: e.message, ...(e.code ? { code: e.code } : null) }, { status: e.status });
+  }
   if (e instanceof ConfigError) {
     console.error(e.message);
     return Response.json({ error: "Server is not configured" }, { status: 503 });
   }
+  if (e instanceof Error && e.name === "ModelError") {
+    console.error(e.message);
+    return Response.json({ error: "The model could not answer", code: "model" }, { status: 502 });
+  }
   console.error(e);
   return Response.json({ error: "Something went wrong" }, { status: 500 });
+}
+
+/** Wrap a route handler: refuse to run with leaked public secrets, and map errors to JSON responses. */
+export function handle(fn: (request: Request) => Promise<Response>) {
+  return async (request: Request) => {
+    try {
+      assertNoPublicSecrets();
+      return await fn(request);
+    } catch (e) {
+      return errorResponse(e);
+    }
+  };
 }

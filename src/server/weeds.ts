@@ -1,52 +1,74 @@
 import { z } from "zod/v4";
 
 import { env } from "./env";
-import { ask, baseSystem, EXPERTS, type Lang } from "./experts";
-import type { Image } from "./providers/types";
+import type { CleanImage } from "./image";
+import { ModelError } from "./llm";
 
-/** `weeds()` in the design: numbered boxes on the photo and a list of weed names. */
-export const WeedScanSchema = z.object({
-  isField: z.boolean().describe("False if the photo does not show crop rows or soil clearly enough to look for weeds."),
-  weeds: z
-    .array(
-      z.object({
-        name: z.string().describe("Common name of the weed in the farmer's language. Use a plain description if unsure."),
-        x: z.number().min(0).max(1).describe("Left edge of the box, fraction of image width."),
-        y: z.number().min(0).max(1).describe("Top edge of the box, fraction of image height."),
-        w: z.number().min(0).max(1).describe("Box width, fraction of image width."),
-        h: z.number().min(0).max(1).describe("Box height, fraction of image height."),
-      }),
-    )
-    .max(12)
-    .describe("Each weed plant to pull out, top of the photo first. Empty if there are none."),
+/**
+ * Our own weed detection model, running as its own HTTP service.
+ *
+ * Contract: POST {WEEDS_MODEL_URL}/detect  { "image": "<base64 jpeg>" }
+ *        -> { "detections": [{ "label": "<weed class id or null>", "score": 0..1,
+ *                              "box": { "x", "y", "w", "h" } }] }   // box in 0..1 of the image
+ */
+const Box = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() });
+const DetectorReply = z.object({
+  detections: z
+    .array(z.object({ label: z.string().regex(/^[a-z0-9_]{1,60}$/).nullable(), score: z.number().min(0).max(1), box: Box }))
+    .max(200),
 });
-export type WeedScan = z.infer<typeof WeedScanSchema>;
 
-export async function findWeeds(image: Image, lang: Lang, crops: string[]): Promise<WeedScan> {
-  const id = env.weedsExpert();
-  const scan = await ask(id, {
-    name: "weed_scan",
-    schema: WeedScanSchema,
-    image,
-    system: `${baseSystem(lang)}\n\nYou are ${EXPERTS[id].name}. Today you are finding weeds growing among crop rows.`,
-    prompt: [
-      "Find every weed plant in this field photo that the farmer should pull out. Do not mark the crop plants.",
-      crops.length ? `The farmer grows: ${crops.join(", ")}.` : "",
-      "Give a tight box around each weed.",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  });
-  // Keep boxes inside the photo and in top-to-bottom order (the scan beam finds them that way).
-  const weeds = scan.weeds
-    .map((w) => {
-      const x = clamp(w.x);
-      const y = clamp(w.y);
-      return { ...w, x, y, w: clamp(w.w, 1 - x), h: clamp(w.h, 1 - y) };
+export type Weed = { label: string | null; x: number; y: number; w: number; h: number };
+export type WeedScan = { weeds: Weed[] };
+
+const MIN_SCORE = 0.35;
+const MAX_WEEDS = 12;
+const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
+
+export async function findWeeds(image: CleanImage): Promise<WeedScan> {
+  const reply = env.mockAi() ? await mockDetect() : await detect(image);
+  const weeds = reply.detections
+    .filter((d) => d.score >= MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_WEEDS)
+    .map(({ label, box }) => {
+      const x = clamp(box.x);
+      const y = clamp(box.y);
+      return { label, x, y, w: clamp(box.w, 1 - x), h: clamp(box.h, 1 - y) };
     })
-    .filter((w) => w.w > 0 && w.h > 0)
+    .filter((w) => w.w > 0.005 && w.h > 0.005)
+    // top of the photo first, the order the scan beam finds them
     .sort((a, b) => a.y + a.h / 2 - (b.y + b.h / 2));
-  return { ...scan, weeds };
+  return { weeds };
 }
 
-const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
+async function detect(image: CleanImage) {
+  const key = env.weedsModelKey();
+  let res: Response;
+  try {
+    res = await fetch(`${env.weedsModelUrl()}/detect`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : null) },
+      body: JSON.stringify({ image: image.base64 }),
+      signal: AbortSignal.timeout(env.modelTimeoutMs()),
+    });
+  } catch {
+    throw new ModelError("Weed model unreachable", "weeds");
+  }
+  if (!res.ok) throw new ModelError(`Weed model returned ${res.status}`, "weeds");
+  const parsed = DetectorReply.safeParse(await res.json());
+  if (!parsed.success) throw new ModelError("Weed model reply didn't match the contract", "weeds");
+  return parsed.data;
+}
+
+/** Mock: the design's three weeds, boxes at the same places as on the sample field photo. */
+async function mockDetect(): Promise<z.infer<typeof DetectorReply>> {
+  await new Promise((r) => setTimeout(r, 600));
+  return {
+    detections: [
+      { label: null, score: 0.91, box: { x: 0.13, y: 0.16, w: 0.2, h: 0.24 } },
+      { label: null, score: 0.88, box: { x: 0.56, y: 0.35, w: 0.2, h: 0.24 } },
+      { label: null, score: 0.84, box: { x: 0.28, y: 0.6, w: 0.2, h: 0.24 } },
+    ],
+  };
+}

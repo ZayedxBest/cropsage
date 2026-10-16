@@ -1,0 +1,94 @@
+import type { CheckRow, Store } from "./types";
+
+/**
+ * In-memory store for mock mode (MOCK_STORAGE=1). Data lives only as long as the server process,
+ * which is fine for running the app without Supabase. Never use in production.
+ */
+export function memoryStore(): Store {
+  const devices = new Map<string, { id: string; recoveryLookup: string; recoveryHash: string }>();
+  const tokens = new Map<string, { deviceId: string; hash: string }>();
+  const profiles = new Map<string, { data: Record<string, unknown>; updatedAt: string }>();
+  const checks = new Map<string, CheckRow>();
+  const photos = new Map<string, Uint8Array>();
+  const counters = new Map<string, { count: number; start: number }>();
+
+  const live = (key: string, windowSeconds: number) => {
+    const c = counters.get(key);
+    return c && Date.now() - c.start < windowSeconds * 1000 ? c : null;
+  };
+
+  return {
+    async createDevice(recoveryLookup, recoveryHash) {
+      const id = crypto.randomUUID();
+      devices.set(id, { id, recoveryLookup, recoveryHash });
+      return id;
+    },
+    async findDeviceByRecovery(lookup) {
+      for (const d of devices.values()) if (d.recoveryLookup === lookup) return { id: d.id, recoveryHash: d.recoveryHash };
+      return null;
+    },
+    async addToken(deviceId, lookup, hash) {
+      tokens.set(lookup, { deviceId, hash });
+    },
+    async findToken(lookup) {
+      return tokens.get(lookup) ?? null;
+    },
+    async touchDevice() {},
+
+    async getProfile(deviceId) {
+      return profiles.get(deviceId) ?? null;
+    },
+    async putProfile(deviceId, data) {
+      profiles.set(deviceId, { data, updatedAt: new Date().toISOString() });
+    },
+
+    async listChecks(deviceId) {
+      return [...checks.values()].filter((c) => c.deviceId === deviceId).sort((a, b) => b.ts - a.ts);
+    },
+    async checkOwner(id) {
+      return checks.get(id)?.deviceId ?? null;
+    },
+    async upsertCheck(row) {
+      const prev = checks.get(row.id);
+      checks.set(row.id, { ...row, photoPath: row.photoPath ?? prev?.photoPath ?? null });
+    },
+    async deleteChecks(deviceId) {
+      const paths: string[] = [];
+      for (const [id, c] of checks) {
+        if (c.deviceId !== deviceId) continue;
+        if (c.photoPath) paths.push(c.photoPath);
+        checks.delete(id);
+      }
+      return paths;
+    },
+
+    async putPhoto(path, jpeg) {
+      photos.set(path, jpeg);
+    },
+    // Mock mode has no file server, so photos come back inline. They are still only sent to their owner.
+    async signPhotos(paths) {
+      const out = new Map<string, string>();
+      for (const p of paths) {
+        const bytes = photos.get(p);
+        if (!bytes) continue;
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        out.set(p, `data:image/jpeg;base64,${btoa(bin)}`);
+      }
+      return out;
+    },
+    async removePhotos(paths) {
+      for (const p of paths) photos.delete(p);
+    },
+
+    async bump(key, windowSeconds) {
+      const c = live(key, windowSeconds);
+      const next = c ? { count: c.count + 1, start: c.start } : { count: 1, start: Date.now() };
+      counters.set(key, next);
+      return next.count;
+    },
+    async peek(key, windowSeconds) {
+      return live(key, windowSeconds)?.count ?? 0;
+    },
+  };
+}
