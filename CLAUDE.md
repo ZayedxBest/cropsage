@@ -22,6 +22,13 @@ CropSage is a React Native app built with Expo SDK 57, TypeScript and expo-route
   - `src/components/`: shared UI, including the three expert characters (`Expert.tsx`)
   - `src/lib/`: helpers such as haptics
 
+## Backend
+
+- Models are self-hosted: the base model and weed detector are our own HTTP services; the experts and judge run on vLLM (OpenAI-compatible API, guided JSON). Endpoints and served model names live in `.env` (see `.env.example`). Don't add closed-model APIs.
+- `MOCK_AI=1` and `MOCK_STORAGE=1` run the whole app without a GPU server or Supabase. Keep both paths working.
+- `src/i18n/catalog.ts` is the list of known crops and diseases. Every model answer is validated against it before it reaches the app.
+- Never give a server secret an `EXPO_PUBLIC_` prefix. The only public variable is `EXPO_PUBLIC_API_URL`.
+
 ## Arabic and English
 
 - Do NOT use `I18nManager` (no `forceRTL` or `allowRTL`). It needs an app restart, and the language must switch instantly.

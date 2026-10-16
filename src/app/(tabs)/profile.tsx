@@ -205,10 +205,19 @@ function RecoveryCode() {
   if (!code) return null;
   return (
     <View style={[styles.codeCard, { backgroundColor: c.film }]}>
+      {/* The code is Latin letters and digits in both languages, so it always reads left to right on one line. */}
+      <Text
+        selectable
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        style={[styles.code, { color: c.ink, fontSize: 22 * z }]}
+        accessibilityLabel={code.split("").join(" ")}
+      >
+        {code}
+      </Text>
       <View style={[styles.codeRow, row(rtl)]}>
-        <Text selectable style={[styles.code, { color: c.ink, fontSize: 20 * z }]} accessibilityLabel={code.split("").join(" ")}>
-          {code}
-        </Text>
+        <Text style={[styles.codeSub, start(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("recoverySub")}</Text>
         <Pressable
           onPress={async () => {
             await Clipboard.setStringAsync(code);
@@ -221,7 +230,6 @@ function RecoveryCode() {
           <Text style={{ color: c.ink, fontFamily: body[600], fontSize: 15 * z }}>{copied ? t("copied") : t("copy")}</Text>
         </Pressable>
       </View>
-      <Text style={[styles.codeSub, start(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("recoverySub")}</Text>
     </View>
   );
 }
@@ -289,9 +297,9 @@ const styles = StyleSheet.create({
   input: { borderRadius: 16, borderWidth: 2, paddingHorizontal: 16, fontFamily: body[400] },
   link: { alignItems: "center", gap: 14, borderRadius: 20, paddingHorizontal: 18 },
   linkText: { flex: 1, fontFamily: body[600] },
-  codeCard: { borderRadius: 20, padding: 16, gap: 8 },
+  codeCard: { borderRadius: 20, padding: 16, gap: 12 },
   codeRow: { alignItems: "center", gap: 12 },
-  code: { flex: 1, fontFamily: display[700], letterSpacing: 1, writingDirection: "ltr" },
-  copyBtn: { borderWidth: 2, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
-  codeSub: { fontFamily: body[400] },
+  code: { fontFamily: display[700], letterSpacing: 1, textAlign: "center", writingDirection: "ltr" },
+  copyBtn: { borderWidth: 2, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  codeSub: { flex: 1, fontFamily: body[400] },
 });

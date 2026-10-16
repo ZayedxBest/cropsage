@@ -29,7 +29,7 @@ export function LeafPhoto({ rings }: { rings?: boolean[] }) {
         <Path d="M290 104 L 330 140" />
       </G>
       {SPOTS.map(([x, y, rx, ry, a], i) => (
-        <G key={i} rotation={a} origin={`${x}, ${y}`}>
+        <G key={i} transform={`rotate(${a} ${x} ${y})`}>
           <Ellipse cx={x} cy={y} rx={rx + 6} ry={ry + 6} fill="#CDB64A" opacity={0.55} />
           <Ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#6B4520" />
           <Ellipse cx={x} cy={y} rx={rx * 0.62} ry={ry * 0.62} fill="none" stroke="#3A2410" strokeWidth={1.6} />
@@ -86,7 +86,7 @@ export function FieldPhoto() {
       );
   const weed = (cx: number, cy: number) =>
     WEED_PETALS.map((a) => (
-      <Ellipse key={`${cx}-${a}`} cx={cx} cy={cy - 13} rx={6} ry={14} fill="#B5D24E" stroke="#6E8C22" strokeWidth={1.5} rotation={a} origin={`${cx}, ${cy}`} />
+      <Ellipse key={`${cx}-${a}`} cx={cx} cy={cy - 13} rx={6} ry={14} fill="#B5D24E" stroke="#6E8C22" strokeWidth={1.5} transform={`rotate(${a} ${cx} ${cy})`} />
     ));
   return (
     <Svg width="100%" height="100%" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
@@ -153,7 +153,7 @@ export function HomeFieldArt({ width }: { width: number }) {
       </G>
       {crops}
       {WEED_PETALS.map((a) => (
-        <Ellipse key={a} cx={164} cy={88} rx={5} ry={11} fill="#B5D24E" rotation={a} origin="164, 98" />
+        <Ellipse key={a} cx={164} cy={88} rx={5} ry={11} fill="#B5D24E" transform={`rotate(${a} 164 98)`} />
       ))}
     </Svg>
   );
