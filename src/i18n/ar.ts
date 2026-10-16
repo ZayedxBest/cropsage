@@ -64,7 +64,7 @@ export const ar: Strings = {
   set_contrast: "تباين عالٍ", contrastSub: "نص أغمق وحدود أوضح.",
   set_speak: "قراءة النتائج بصوت عالٍ", speakSub: "يقرأ كل نتيجة بصوت عالٍ عند ظهورها.", speakHint: "تأكد من رفع صوت الهاتف.", speakTest: "تشغيل مثال",
   speakSample: "يبدو أنها اللفحة المبكرة على الطماطم. متأكد إلى حد ما.",
-  set_clear: "مسح فحوصاتي", clearSub: "يحذف الفحوصات المحفوظة من هذا الهاتف.", nothingToClear: "لا توجد فحوصات محفوظة بعد.", clearBtn: "مسح", clearConfirm: "اضغط مجدداً", cleared: "تم مسح الفحوصات",
+  set_clear: "مسح فحوصاتي", clearSub: "يحذف فحوصاتك المحفوظة من هذا الهاتف ومن حسابك.", nothingToClear: "لا توجد فحوصات محفوظة بعد.", clearBtn: "مسح", clearConfirm: "اضغط مجدداً", cleared: "تم مسح الفحوصات",
   aboutText: "نموذج أولي من كروب سيج. الإجابات اقتراحات من الذكاء الاصطناعي ولا تغني عن المهندس الزراعي.",
   howCta: "اقرأ النقاش", howSub: "شاهد ما قاله كل خبير", replay: "أعد العرض",
   chkSub: "3 خبراء يفحصون صورتك. يستغرق ذلك بضع دقائق.", ph1: "كل خبير يفحص وحده", ph2: "يتناقشون", ph3: "يتفقون على إجابة واحدة",
@@ -82,4 +82,17 @@ export const ar: Strings = {
   pullOut: "اقلع 3 أعشاب ضارة", pullSub: "حددناها لك على الصورة.", weedName: "[اسم العشبة]", showWeed: "أظهر العشبة",
   checksTitle: "فحوصاتي", noChecks: "لا توجد فحوصات بعد. صوّر ورقة مريضة للبدء.",
   rEarly: "اللفحة المبكرة على الطماطم", rWeeds: "3 أعشاب ضارة في حقلك", today: "اليوم", pct: "٪ مكتمل", stripEmpty: "ستظهر فحوصاتك المحفوظة هنا.", seeAll: "عرض الكل",
+
+  // ---- added for the backend (provided wording) ----
+  recoveryCode: "رمز الاسترجاع", recoverySub: "احتفظ بهذا الرمز. يعيد فحوصاتك على هاتف جديد.", copy: "نسخ", copied: "تم النسخ",
+  restoreTitle: "استرجاع فحوصاتي", restorePrompt: "أدخل رمز الاسترجاع", restoreBtn: "استرجاع", restored: "تم استرجاع الفحوصات", restoreBad: "هذا الرمز غير صحيح. تحقق منه وحاول مرة أخرى.",
+  onCrop: "على {crop}.", sureVery: "متأكد جداً", unrecognized: "لم نتعرف على هذه الصورة. جرّب صورة أخرى لورقة واحدة.",
+  errOffline: "لا يوجد اتصال بالإنترنت. اتصل وحاول مرة أخرى.", errServer: "حدث خطأ من جهتنا. حاول مرة أخرى بعد قليل.", tryAgain: "حاول مرة أخرى",
+
+  // ---- slot templates cut from the design's own sentences ----
+  sureNot: "غير متأكد بعد.", sureFairly: "متأكد إلى حد ما.", replacesX: "هذا يحل محل النتيجة الأولى، {x}.", agreeN: "{a} من {b} خبراء متفقون",
+  pullOutN: "اقلع {n} أعشاب ضارة", nWeeds: "{n} أعشاب ضارة في حقلك",
+
+  // ---- written for this step, need review ----
+  pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", noWeedsSub: "صف المحصول يبدو نظيفاً.",
 };

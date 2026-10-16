@@ -62,7 +62,7 @@ export const en = {
   set_contrast: "High contrast", contrastSub: "Darker text and stronger outlines.",
   set_speak: "Read answers aloud", speakSub: "Reads each result out loud when it appears.", speakHint: "Check your phone volume.", speakTest: "Play a sample",
   speakSample: "Looks like early blight, on tomato. Fairly sure.",
-  set_clear: "Clear my checks", clearSub: "Removes saved checks from this phone.", nothingToClear: "No saved checks yet.", clearBtn: "Clear", clearConfirm: "Tap again", cleared: "Checks cleared",
+  set_clear: "Clear my checks", clearSub: "Removes your saved checks from this phone and your account.", nothingToClear: "No saved checks yet.", clearBtn: "Clear", clearConfirm: "Tap again", cleared: "Checks cleared",
   aboutText: "CropSage prototype. Answers are AI suggestions and do not replace your agronomist.",
   howCta: "Read the debate", howSub: "See what each expert said", replay: "Replay",
   chkSub: "3 experts are checking your photo. This takes a few minutes.", ph1: "Each expert looks on its own", ph2: "They talk it over", ph3: "Agreeing on one answer",
@@ -80,6 +80,19 @@ export const en = {
   pullOut: "Pull out 3 weeds", pullSub: "They are marked on your photo.", weedName: "[Weed name]", showWeed: "Show weed",
   checksTitle: "My checks", noChecks: "No checks yet. Take a photo of a sick leaf to start.",
   rEarly: "Early blight on tomato", rWeeds: "3 weeds in your field", today: "Today", pct: "% done", stripEmpty: "Your saved checks will show here.", seeAll: "See all",
+
+  // ---- added for the backend (provided wording) ----
+  recoveryCode: "Recovery code", recoverySub: "Keep this code. It brings back your checks on a new phone.", copy: "Copy", copied: "Copied",
+  restoreTitle: "Restore my checks", restorePrompt: "Enter your recovery code", restoreBtn: "Restore", restored: "Checks restored", restoreBad: "That code didn’t work. Check it and try again.",
+  onCrop: "On {crop}.", sureVery: "Very sure", unrecognized: "We couldn’t recognize this. Try another photo of one leaf.",
+  errOffline: "No internet connection. Connect and try again.", errServer: "Something went wrong on our side. Try again in a moment.", tryAgain: "Try again",
+
+  // ---- slot templates cut from the design's own sentences ----
+  sureNot: "Not sure yet.", sureFairly: "Fairly sure.", replacesX: "This replaces the first answer, {x}.", agreeN: "{a} of {b} experts agree",
+  pullOutN: "Pull out {n} weeds", nWeeds: "{n} weeds in your field",
+
+  // ---- written for this step, need review ----
+  pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",
 };
 
 export type StringKey = keyof typeof en;
