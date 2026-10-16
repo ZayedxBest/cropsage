@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import { requireDevice } from "@/server/auth";
 import { debate } from "@/server/debate";
 import { FirstAnswerSchema } from "@/server/diagnose";
 import { errorResponse, ImageInput, LangInput, readJson, toImage } from "@/server/http";
@@ -13,6 +14,7 @@ const Body = z.object({ image: ImageInput, lang: LangInput, first: FirstAnswerSc
 export async function POST(request: Request) {
   let body: z.infer<typeof Body>;
   try {
+    await requireDevice(request);
     body = await readJson(request, Body);
   } catch (e) {
     return errorResponse(e);
