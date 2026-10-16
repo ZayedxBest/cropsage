@@ -12,10 +12,13 @@ import { BigName, Lead, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { Btn, keySkin } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
+import { disease, fill, metaLine } from "@/i18n/format";
+import { useDebate } from "@/lib/debateRun";
 import { goHome } from "@/lib/nav";
 import { speak } from "@/lib/speech";
 import { useChecks } from "@/state/checks";
-import { toast } from "@/state/session";
+import { saveCheck } from "@/lib/sync";
+import { toast, useSession } from "@/state/session";
 import { body, display, em, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
 import { row, start } from "@/theme/rtl";
@@ -40,35 +43,55 @@ const thump2 = { "0%": { transform: [{ scale: 1 }] }, "40%": { transform: [{ sca
 
 /** `second()`: the experts' agreed answer, what to do now, and the way into the debate. */
 export default function Second() {
-  const { c, t, rtl, z } = useTheme();
+  const { c, t, lang, rtl, z } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   // Opened from a saved check: no Save button, and Back returns there (`S.backTo`).
-  const { from } = useLocalSearchParams<{ from?: string }>();
-  const add = useChecks((s) => s.add);
+  const { from, checkId } = useLocalSearchParams<{ from?: string; checkId?: string }>();
+  const saved = useChecks((s) => (checkId ? s.checks.find((ch) => ch.id === checkId) : undefined));
+  const live = useDebate();
   const [how, setHow] = useState(false);
 
+  // A saved check shows what was saved; otherwise the debate that just finished.
+  const leaf = saved?.result?.kind === "leaf" ? saved.result : null;
+  const verdict = leaf ? leaf.verdict : live.verdict;
+  const opinions = leaf ? leaf.opinions : live.opinions;
+  const first = leaf ? leaf.first : live.first;
+  const photoUri = saved ? (saved.photoUri ?? saved.photoUrl) : undefined;
+
   useEffect(() => {
-    speak(`${t("expertsSay")} ${t("early")}. ${t("metaFairly")} ${t("todo")}. ${t("s1")} ${t("s2")}`);
+    if (!verdict) return;
+    speak(`${t("expertsSay")} ${disease(lang, verdict.diseaseId)}. ${metaLine(t, lang, verdict.diseaseId, verdict.sureness)} ${t("todo")}. ${verdict.steps.join(" ")}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const back = () => (from ? router.back() : goHome());
   const save = () => {
-    add({ t: "rEarly", kind: "leaf" });
+    if (!verdict || !first) return;
+    const { photoB64, photo } = useSession.getState();
+    saveCheck({ kind: "leaf", first, opinions, verdict }, photoB64, !photo);
     goHome();
     toast(t("saved"));
   };
 
+  if (!verdict) {
+    // Nothing to show (e.g. an older saved check from before the experts were connected).
+    return <LegacySecond onBack={back} />;
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: c.paper, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <ScanPhoto kind="leaf" height={Math.min(0.3 * height, 240)} />
+        <ScanPhoto kind="leaf" height={Math.min(0.3 * height, 240)} uri={photoUri} />
         <Verdict tone="frond" rise>
           <Lead color={c.kWhite}>{t("expertsSay")}</Lead>
-          <BigName color={c.kWhite}>{t("early")}</BigName>
-          <Meta color={c.kWhite}>{t("metaFairly")}</Meta>
-          <Text style={[styles.changed, start(rtl), { fontSize: 17 * z }]}>{t("replaces")}</Text>
+          <BigName color={c.kWhite}>{disease(lang, verdict.diseaseId)}</BigName>
+          <Meta color={c.kWhite}>{metaLine(t, lang, verdict.diseaseId, verdict.sureness)}</Meta>
+          {verdict.replacesFirst && first?.recognized && (
+            <Text style={[styles.changed, start(rtl), { fontSize: 17 * z }]}>
+              {fill(t("replacesX"), { x: lang === "en" ? disease(lang, first.diseaseId).toLowerCase() : disease(lang, first.diseaseId) })}
+            </Text>
+          )}
         </Verdict>
 
         <View style={styles.todo}>
@@ -79,10 +102,10 @@ export default function Second() {
             {t("todo")}
           </Text>
           <View style={styles.steps}>
-            {(["s1", "s2", "s3"] as const).map((k, i) => (
-              <View key={k} style={[styles.li, row(rtl)]}>
+            {verdict.steps.map((stepText, i) => (
+              <View key={i} style={[styles.li, row(rtl)]}>
                 <Text style={[styles.num, { color: c.frondText, fontSize: 30 * z, lineHeight: 30 * z }]}>{i + 1}</Text>
-                <Text style={[styles.liText, start(rtl), { color: c.ink, fontSize: 18 * z, lineHeight: 18 * z * 1.45 }]}>{t(k)}</Text>
+                <Text style={[styles.liText, start(rtl), { color: c.ink, fontSize: 18 * z, lineHeight: 18 * z * 1.45 }]}>{stepText}</Text>
               </View>
             ))}
           </View>
@@ -101,7 +124,7 @@ export default function Second() {
         <Spacer />
       </Bar>
 
-      <HowSheet visible={how} onClose={() => setHow(false)} />
+      <HowSheet visible={how} onClose={() => setHow(false)} first={first} opinions={opinions} verdict={verdict} />
     </View>
   );
 }
@@ -214,3 +237,40 @@ const styles = StyleSheet.create({
   play: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   actions: { paddingTop: 12, paddingHorizontal: 20, gap: 10, marginTop: "auto" },
 });
+
+/** Checks saved before the backend have no debate stored: show the design's fixed second opinion. */
+function LegacySecond({ onBack }: { onBack: () => void }) {
+  const { c, t, rtl, z } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  return (
+    <View style={[styles.screen, { backgroundColor: c.paper, paddingTop: insets.top }]}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <ScanPhoto kind="leaf" height={Math.min(0.3 * height, 240)} uri={null} />
+        <Verdict tone="frond" rise>
+          <Lead color={c.kWhite}>{t("expertsSay")}</Lead>
+          <BigName color={c.kWhite}>{t("early")}</BigName>
+          <Meta color={c.kWhite}>{t("metaFairly")}</Meta>
+          <Text style={[styles.changed, start(rtl), { fontSize: 17 * z }]}>{t("replaces")}</Text>
+        </Verdict>
+        <View style={styles.todo}>
+          <Text accessibilityRole="header" style={[styles.todoH, start(rtl), { color: c.ink, fontSize: 24 * z, letterSpacing: em(-0.015, 24 * z) }]}>
+            {t("todo")}
+          </Text>
+          <View style={styles.steps}>
+            {(["s1", "s2", "s3"] as const).map((k, i) => (
+              <View key={k} style={[styles.li, row(rtl)]}>
+                <Text style={[styles.num, { color: c.frondText, fontSize: 30 * z, lineHeight: 30 * z }]}>{i + 1}</Text>
+                <Text style={[styles.liText, start(rtl), { color: c.ink, fontSize: 18 * z, lineHeight: 18 * z * 1.45 }]}>{t(k)}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+      <Bar over style={{ top: insets.top }}>
+        <BackButton surface="over" onPress={onBack} />
+        <Spacer />
+      </Bar>
+    </View>
+  );
+}

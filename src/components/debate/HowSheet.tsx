@@ -3,8 +3,9 @@ import { StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import type { StringKey } from "@/i18n";
+import { disease, fill } from "@/i18n/format";
 import { buzz } from "@/lib/haptics";
+import type { FirstAnswer, Opinion, Verdict } from "@/lib/types";
 import { body, display, em, useTheme } from "@/theme";
 import { css, ease } from "@/theme/motion";
 import { row, start } from "@/theme/rtl";
@@ -17,50 +18,62 @@ const fadeIn2 = { from: { opacity: 0, transform: [{ translateY: 6 }] }, to: { op
 const popIn = { from: { opacity: 0, transform: [{ scale: 0.55 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
 
 const C = 213.6; // gauge circumference (r=34)
-const SCORE_OFFSET = 55.5; // 7.4 / 10
+/** Ring offset for a 0–10 score (55.5 at the design's 7.4). */
+const offsetFor = (score: number) => C * (1 - Math.min(10, Math.max(0, score)) / 10);
 
 /** nd(): each block fades in 70ms after the one before, starting at 190ms. */
 const nd = (n: number) => 120 + 70 * n;
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
+type Props = { visible: boolean; onClose: () => void; first: FirstAnswer | null; opinions: Opinion[]; verdict: Verdict };
+
 /** `sheets.how()`: the full debate: summary gauge, both rounds of messages, the judge's decision. */
-export function HowSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { c, t } = useTheme();
+export function HowSheet({ visible, onClose, first, opinions, verdict }: Props) {
+  const { c, t, lang } = useTheme();
+  const inRound = (round: 1 | 2) => DEBATE.flatMap((a) => opinions.filter((o) => o.expert === a.id && o.round === round));
+  const r1 = inRound(1);
+  const r2 = inRound(2);
+  // Messages fade in one after another; the sequence carries on across both rounds.
+  let n = 4;
+  const r2Note = first?.recognized ? fill(t("r2NoteX"), { x: lower(disease(lang, first.diseaseId), lang) }) : "";
 
   return (
     <Sheet visible={visible} onClose={onClose}>
       <SheetTitle style={{ marginBottom: 14 }}>{t("howTitle")}</SheetTitle>
       <FadeIn delay={nd(1)}>
-        <Summary />
+        <Summary verdict={verdict} />
       </FadeIn>
 
       <Round title={t("r1Title")} note={t("r1Note")} d1={nd(2)} d2={nd(3)}>
-        <Msg i={0} text="m1a" ans="early" delay={nd(4)} />
-        <Msg i={1} text="m1b" ans="early" delay={nd(5)} />
-        <Msg i={2} text="m1c" ans="late" delay={nd(6)} />
+        {r1.map((o) => (
+          <Msg key={`1${o.expert}`} opinion={o} tone={o.diseaseId === verdict.diseaseId ? "early" : "late"} delay={nd(n++)} />
+        ))}
       </Round>
-      <Round title={t("r2Title")} note={t("r2Note")} d1={nd(7)} d2={nd(8)}>
-        <Msg i={0} text="m2a" ans="early" delay={nd(9)} />
-        <Msg i={1} text="m2b" ans="early" delay={nd(10)} />
-        <Msg i={2} text="m2c" ans="early" changed delay={nd(11)} />
+      <Round title={t("r2Title")} note={r2Note} d1={nd(n++)} d2={nd(n++)}>
+        {r2.map((o) => (
+          <Msg key={`2${o.expert}`} opinion={o} tone={o.diseaseId === verdict.diseaseId ? "early" : "late"} delay={nd(n++)} />
+        ))}
       </Round>
 
-      <FadeIn delay={nd(12)}>
+      <FadeIn delay={nd(n++)}>
         <View style={[styles.note, keySkin(c.frondHi, c.frond, c.frondDeep, 0, false, 0)]}>
           <H3 color="#fff">{t("judgeTitle")}</H3>
           <P color="#fff" style={{ marginTop: 6 }}>
-            {t("judgeText")}
+            {verdict.decision}
           </P>
         </View>
       </FadeIn>
-      <FadeIn delay={nd(13)}>
+      <FadeIn delay={nd(n++)}>
         <Text style={[styles.fineAi, { color: c.muted }]}>{t("fineAI")}</Text>
       </FadeIn>
       <Btn variant="frond" label={t("close")} onPress={onClose} style={{ marginTop: 8 }} />
     </Sheet>
   );
 }
+
+/** English disease names read in lower case mid-sentence ("Changed to early blight"). */
+const lower = (s: string, lang: "en" | "ar") => (lang === "en" ? s.toLowerCase() : s);
 
 function FadeIn({ delay, children }: { delay: number; children: ReactNode }) {
   const { reduceMotion } = useTheme();
@@ -106,22 +119,24 @@ function Round({ title, note, d1, d2, children }: { title: string; note: string;
   );
 }
 
-/** `.sum`: the score gauge filling to 7.4 while the number counts up. */
-function Summary() {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
-  const off = useSharedValue(reduceMotion ? SCORE_OFFSET : C);
-  const [num, setNum] = useState(reduceMotion ? "7.4" : "0.0");
+/** `.sum`: the score gauge filling to the agreement score while the number counts up. */
+function Summary({ verdict }: { verdict: Verdict }) {
+  const { c, t, lang, rtl, z, reduceMotion } = useTheme();
+  const score = Math.round(verdict.score * 10) / 10;
+  const target = offsetFor(score);
+  const off = useSharedValue(reduceMotion ? target : C);
+  const [num, setNum] = useState(reduceMotion ? score.toFixed(1) : "0.0");
 
   useEffect(() => {
     if (reduceMotion) return;
-    off.value = withDelay(260, withTiming(SCORE_OFFSET, { duration: 900, easing: ease.ease }));
+    off.value = withDelay(260, withTiming(target, { duration: 900, easing: ease.ease }));
     let raf = 0;
     const start = setTimeout(() => {
       const t0 = Date.now();
       const step = () => {
         const k = Math.min(1, (Date.now() - t0) / 900);
         const e = 1 - Math.pow(1 - k, 3);
-        setNum((7.4 * e).toFixed(1));
+        setNum((score * e).toFixed(1));
         if (k < 1) raf = requestAnimationFrame(step);
       };
       raf = requestAnimationFrame(step);
@@ -131,7 +146,7 @@ function Summary() {
       clearTimeout(start);
       cancelAnimationFrame(raf);
     };
-  }, [reduceMotion, off]);
+  }, [reduceMotion, off, score, target]);
 
   const ring = useAnimatedProps(() => ({ strokeDashoffset: off.value }));
 
@@ -157,10 +172,10 @@ function Summary() {
       <View style={styles.sumText}>
         <Text style={[styles.small, start(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("final")}</Text>
         <Text style={[styles.sumAns, start(rtl), { color: c.ink, fontSize: 26 * z, lineHeight: 26 * z * 1.1, letterSpacing: em(-0.02, 26 * z) }]}>
-          {t("early")}
+          {disease(lang, verdict.diseaseId)}
         </Text>
         <Text style={[styles.small, start(rtl), { color: c.muted, fontSize: 14 * z, marginTop: 4 }]}>
-          {`${t("agree3")}. ${t("score")}: 7.4 / 10`}
+          {`${fill(t("agreeN"), { a: verdict.agree, b: verdict.voters })}. ${t("score")}: ${score.toFixed(1)} / 10`}
         </Text>
       </View>
     </View>
@@ -168,10 +183,11 @@ function Summary() {
 }
 
 /** `.msg`: one expert's message in a round. */
-function Msg({ i, text, ans, changed, delay }: { i: number; text: StringKey; ans: Answer; changed?: boolean; delay: number }) {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
-  const colors = useAnswerColors()(ans);
-  const m = DEBATE[i];
+function Msg({ opinion, tone, delay }: { opinion: Opinion; tone: Answer; delay: number }) {
+  const { c, t, lang, rtl, z, reduceMotion } = useTheme();
+  const colors = useAnswerColors()(tone);
+  const m = DEBATE.find((a) => a.id === opinion.expert)!;
+  const changed = opinion.changed;
   return (
     <FadeIn delay={delay}>
       <View style={[styles.msg, row(rtl)]}>
@@ -191,10 +207,10 @@ function Msg({ i, text, ans, changed, delay }: { i: number; text: StringKey; ans
             <Text style={[styles.name, { color: c.ink, fontSize: 16 * z }]}>{t(m.name)}</Text>
             <Text style={[styles.small, { color: c.muted, fontSize: 13 * z }]}>{m.model}</Text>
             <View style={[styles.ans, rtl ? { marginRight: "auto" } : { marginLeft: "auto" }, { backgroundColor: colors.bg }]}>
-              <Text style={[styles.ansText, { color: colors.fg, fontSize: 13 * z }]}>{t(ans === "early" ? "shortEarly" : "shortLate")}</Text>
+              <Text style={[styles.ansText, { color: colors.fg, fontSize: 13 * z }]}>{disease(lang, opinion.diseaseId, true)}</Text>
             </View>
           </View>
-          <P style={{ marginTop: 4 }}>{t(text)}</P>
+          <P style={{ marginTop: 4 }}>{opinion.message}</P>
           {changed && (
             <Animated.View
               style={[
@@ -204,7 +220,7 @@ function Msg({ i, text, ans, changed, delay }: { i: number; text: StringKey; ans
                 !reduceMotion && { animationName: popIn, animationDuration: "420ms", animationDelay: 1500, animationTimingFunction: css.pop, animationFillMode: "both" },
               ]}
             >
-              <Text style={[styles.chgText, { fontSize: 13 * z }]}>{t("changedTo")}</Text>
+              <Text style={[styles.chgText, { fontSize: 13 * z }]}>{fill(t("changedToX"), { x: lower(disease(lang, opinion.diseaseId), lang) })}</Text>
             </Animated.View>
           )}
         </View>

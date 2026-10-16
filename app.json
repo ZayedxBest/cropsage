@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "cropsage",
     "slug": "cropsage",
@@ -41,7 +41,8 @@
           "cameraPermission": "CropSage uses the camera to photograph your plants and fields.",
           "photosPermission": "CropSage opens your photos so you can check a plant or field."
         }
-      ]
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,

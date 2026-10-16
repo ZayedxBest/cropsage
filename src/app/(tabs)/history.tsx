@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Expert } from "@/components/Expert";
 import { ChevIcon } from "@/components/icons";
-import { FieldPhoto, LeafPhoto } from "@/components/photos";
+import { CheckThumb } from "@/components/CheckThumb";
 import { NAV_PAD } from "@/components/TabBar";
 import { Btn } from "@/components/ui/Button";
 import { dayLabel } from "@/lib/dates";
 import { buzz } from "@/lib/haptics";
+import { checkTitle } from "@/lib/checkText";
 import { openCheck, startScan } from "@/lib/nav";
 import { useChecks, type Check } from "@/state/checks";
 import { useSession } from "@/state/session";
@@ -147,7 +148,7 @@ function FilterChip({ label, on, onPress }: { label: string; on: boolean; onPres
 }
 
 function HistoryRow({ check, first, delay }: { check: Check; first: boolean; delay: number }) {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
+  const { c, t, lang, rtl, z, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
   const field = check.kind === "field";
   return (
@@ -178,10 +179,10 @@ function HistoryRow({ check, first, delay }: { check: Check; first: boolean; del
           ]}
         >
           <View style={[styles.thumb, { width: 68 * z, height: 68 * z, borderRadius: 18 * z }]}>
-            {field ? <FieldPhoto /> : <LeafPhoto />}
+            <CheckThumb check={check} />
           </View>
           <View style={styles.text}>
-            <Text style={[styles.b, start(rtl), { color: c.ink, fontSize: 17 * z }]}>{t(check.t)}</Text>
+            <Text style={[styles.b, start(rtl), { color: c.ink, fontSize: 17 * z }]}>{checkTitle(check, t, lang)}</Text>
             <View style={[styles.meta, row(rtl)]}>
               <View
                 style={[

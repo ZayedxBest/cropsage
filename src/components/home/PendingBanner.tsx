@@ -1,7 +1,9 @@
 import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
 import { Pressable, StyleSheet, Text } from "react-native";
 import Animated from "react-native-reanimated";
 
+import { route } from "@/lib/nav";
 import { useSession } from "@/state/session";
 import { body, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
@@ -33,8 +35,9 @@ export function PendingBanner() {
       <Pressable
         accessibilityRole="button"
         onPress={() => {
-          // openSecond: the second-opinion screen is not ported yet.
+          // openSecond
           setPending(null);
+          router.push(route("/second"));
         }}
       >
         <LinearGradient colors={[c.amberHi, c.amber]} style={[styles.ready, row(rtl), { paddingVertical: 16 * z }]}>

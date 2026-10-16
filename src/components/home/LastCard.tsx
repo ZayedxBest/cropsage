@@ -4,13 +4,14 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { dayLabel } from "@/lib/dates";
+import { checkTitle } from "@/lib/checkText";
 import { openCheck } from "@/lib/nav";
 import { useChecks } from "@/state/checks";
 import { body, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
 import { row, start } from "@/theme/rtl";
 import { BulbIcon } from "../icons";
-import { FieldPhoto, LeafPhoto } from "../photos";
+import { CheckThumb } from "../CheckThumb";
 
 /** Home's bottom card: the last saved check, or the tip of the day when there are none. */
 export function LastCard() {
@@ -63,13 +64,13 @@ export function LastCard() {
           ]}
         >
           <View style={[styles.thumb, { width: 56 * z, height: 56 * z, borderRadius: 16 * z }]}>
-            {last.kind === "field" ? <FieldPhoto /> : <LeafPhoto />}
+            <CheckThumb check={last} />
           </View>
           <View style={styles.text}>
             <Text style={[styles.small, start(rtl), { color: c.muted, fontSize: 14 * z }]}>
               {`${t("lastCheck")}: ${dayLabel(last.ts, lang, t("today"))}`}
             </Text>
-            <Text style={[styles.b, start(rtl), { color: c.ink, fontSize: 17 * z, lineHeight: 17 * z * 1.3 }]}>{t(last.t)}</Text>
+            <Text style={[styles.b, start(rtl), { color: c.ink, fontSize: 17 * z, lineHeight: 17 * z * 1.3 }]}>{checkTitle(last, t, lang)}</Text>
           </View>
         </Animated.View>
       </Pressable>

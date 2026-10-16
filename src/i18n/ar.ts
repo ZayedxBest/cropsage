@@ -91,7 +91,7 @@ export const ar: Strings = {
 
   // ---- slot templates cut from the design's own sentences ----
   sureNot: "غير متأكد بعد.", sureFairly: "متأكد إلى حد ما.", replacesX: "هذا يحل محل النتيجة الأولى، {x}.", agreeN: "{a} من {b} خبراء متفقون",
-  pullOutN: "اقلع {n} أعشاب ضارة", nWeeds: "{n} أعشاب ضارة في حقلك",
+  pullOutN: "اقلع {n} أعشاب ضارة", nWeeds: "{n} أعشاب ضارة في حقلك", diseaseOnCrop: "{disease} على {crop}", changedToX: "غيّر إجابته إلى {x}", r2NoteX: "الفحص الأول قال {x}. قرأوه وقرأوا أسباب بعضهم.",
 
   // ---- written for this step, need review ----
   pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", noWeedsSub: "صف المحصول يبدو نظيفاً.",

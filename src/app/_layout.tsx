@@ -7,6 +7,7 @@ import { View } from "react-native";
 
 import { Iris } from "@/components/Iris";
 import { Toast } from "@/components/ui/Toast";
+import { startSync } from "@/lib/sync";
 import { useChecks } from "@/state/checks";
 import { useOnboarded } from "@/state/onboarded";
 import { useProfile } from "@/state/profile";
@@ -26,7 +27,10 @@ export default function RootLayout() {
   const { c, dark } = useTheme();
 
   useEffect(() => {
-    if (ready) SplashScreen.hideAsync().catch(() => {});
+    if (!ready) return;
+    SplashScreen.hideAsync().catch(() => {});
+    // Register this phone if needed and catch up with the server, in the background.
+    startSync();
   }, [ready]);
 
   if (!ready) return null;

@@ -1,0 +1,37 @@
+// Shapes of the API's answers, as the app sees them. Kept in step with src/server by hand:
+// the app must never import server code.
+
+import type { DiseaseId } from "@/i18n/catalog";
+
+export type Sureness = "not_sure" | "fairly_sure" | "sure";
+export type ExpertId = "sprout" | "hat" | "leaf";
+
+export type FirstAnswer =
+  | { recognized: false }
+  | { recognized: true; diseaseId: DiseaseId; healthy: boolean; confidence: number; sureness: Sureness };
+
+export type Opinion = { expert: ExpertId; round: 1 | 2; diseaseId: DiseaseId; message: string; sureness: Sureness; changed: boolean };
+
+export type Verdict = {
+  diseaseId: DiseaseId;
+  sureness: Sureness;
+  score: number;
+  decision: string;
+  steps: [string, string, string] | string[];
+  agree: number;
+  voters: number;
+  replacesFirst: boolean;
+};
+
+export type DebateEvent =
+  | { type: "opinion"; expert: ExpertId; opinion: Omit<Opinion, "expert"> }
+  | { type: "expert_failed"; expert: ExpertId; round: 1 | 2 }
+  | { type: "verdict"; verdict: Verdict }
+  | { type: "error"; code: "experts" | "judge" };
+
+export type Weed = { label: string | null; x: number; y: number; w: number; h: number };
+
+/** What a saved check holds (also what the server stores). */
+export type LeafResult = { kind: "leaf"; first: FirstAnswer; opinions: Opinion[]; verdict: Verdict };
+export type FieldResult = { kind: "field"; weeds: Weed[] };
+export type CheckResult = LeafResult | FieldResult;

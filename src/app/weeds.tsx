@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,22 +10,24 @@ import { BigName, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
 import { Btn } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
+import { ErrorNote } from "@/components/scan/ErrorNote";
+import { weedCount } from "@/i18n/format";
+import { ApiError, findWeeds, type ApiErrorKind } from "@/lib/api";
+import { errorText } from "@/lib/errors";
 import { goHome } from "@/lib/nav";
+import { photoForScan } from "@/lib/photo";
+import { saveCheck } from "@/lib/sync";
+import type { Weed } from "@/lib/types";
 import { speak } from "@/lib/speech";
 import { useChecks } from "@/state/checks";
-import { toast } from "@/state/session";
+import { toast, useSession } from "@/state/session";
 import { body, display, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
 import { row, start } from "@/theme/rtl";
 
 const D = 1900;
 const T0 = 180;
-/** Box positions as % of the photo (left, top); each is 20% × 24%. */
-const BOXES: [number, number][] = [
-  [13, 16],
-  [56, 35],
-  [28, 60],
-];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const barFill = { from: { width: "0%" as const }, to: { width: "100%" as const } };
 const boxIn = { from: { opacity: 0, transform: [{ scale: 1.35 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
@@ -39,49 +41,97 @@ export default function Weeds() {
   const { c, t, rtl, z, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const add = useChecks((s) => s.add);
   // Opened from a saved check: no scan, no Save, no Retake (`S.backTo` + `S.noScan`).
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from, checkId } = useLocalSearchParams<{ from?: string; checkId?: string }>();
+  const saved = useChecks((s) => (checkId ? s.checks.find((ch) => ch.id === checkId) : undefined));
   const noScan = !!from;
+  const savedWeeds = saved?.result?.kind === "field" ? saved.result.weeds : null;
 
+  const [weeds, setWeeds] = useState<Weed[]>(() => savedWeeds ?? []);
   const [loading, setLoading] = useState(!noScan);
-  const [seen, setSeen] = useState<boolean[]>(() => BOXES.map(() => noScan));
-  const [popped, setPopped] = useState<boolean[]>(() => BOXES.map(() => false));
+  const [seen, setSeen] = useState<boolean[]>(() => (savedWeeds ?? []).map(() => noScan));
+  const [popped, setPopped] = useState<boolean[]>(() => (savedWeeds ?? []).map(() => false));
   const [live, setLive] = useState(0);
   const [hi, setHi] = useState<number | null>(null);
+  const [error, setError] = useState<ApiErrorKind | null>(null);
+  const [run, setRun] = useState(0);
+  const scanId = useRef(0);
 
   const W = Math.min(width, 440);
   const H = (W * 3) / 4;
 
-  useEffect(() => {
-    if (noScan) return;
-    const reduce = reduceMotion;
-    const d = reduce ? 0 : D;
-    const t0 = reduce ? 0 : T0;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
-    // weeds are found as the beam passes their middles
-    BOXES.map(([, top], i) => ({ i, f: (top + 12) / 100 }))
-      .sort((a, b) => a.f - b.f)
-      .forEach(({ i, f }) =>
-        at(t0 + f * d, () => {
+  /**
+   * The beam sweeps while the photo goes to the weed detector. Each weed pops in when the beam
+   * passes its middle, or straight away if the beam is already past it when the answer arrives.
+   */
+  const scan = () => {
+    const me = ++scanId.current;
+    const isLive = () => scanId.current === me;
+    const d = reduceMotion ? 0 : D;
+    const t0 = reduceMotion ? 0 : T0;
+    setError(null);
+    setLoading(true);
+    setWeeds([]);
+    setSeen([]);
+    setPopped([]);
+    setLive(0);
+    setHi(null);
+    setRun((n) => n + 1);
+    const started = Date.now();
+
+    (async () => {
+      try {
+        const b64 = await photoForScan(useSession.getState().photo, "field");
+        useSession.setState({ photoB64: b64 });
+        const { weeds: found } = await findWeeds(b64);
+        if (!isLive()) return;
+        setWeeds(found);
+        setSeen(found.map(() => false));
+        setPopped(found.map(() => false));
+        // weeds are found as the beam passes their middles (they arrive sorted top first)
+        let last = 0;
+        for (const [i, w] of found.entries()) {
+          const due = t0 + (w.y + w.h / 2) * d;
+          const now = Date.now() - started;
+          await wait(Math.max(due - now, i === 0 ? 0 : last + 120 - now));
+          if (!isLive()) return;
+          last = Date.now() - started;
           setSeen((s) => s.map((v, j) => v || j === i));
           setPopped((s) => s.map((v, j) => v || j === i));
           setLive((n) => n + 1);
           buzz(8);
-        }),
-      );
-    at(t0 + d + 140, () => buzz([12, 40, 20]));
-    at(t0 + d + (reduce ? 300 : 700), () => {
-      setLoading(false);
-      speak(`${t("pullOut")}. ${t("pullSub")}`);
-    });
-    return () => timers.forEach(clearTimeout);
+        }
+        await wait(Math.max(0, t0 + d + 140 - (Date.now() - started)));
+        if (!isLive()) return;
+        buzz([12, 40, 20]);
+        await wait(reduceMotion ? 300 : 560);
+        if (!isLive()) return;
+        setLoading(false);
+        speak(found.length ? `${weedCount(t, found.length, "pullOut")}. ${t("pullSub")}` : t("noWeeds"));
+      } catch (e) {
+        await wait(Math.max(0, t0 + d - (Date.now() - started)));
+        if (isLive()) setError(e instanceof ApiError ? e.kind : "server");
+      }
+    })();
+  };
+
+  const stopScan = () => {
+    scanId.current++;
+  };
+
+  useEffect(() => {
+    // Start on the next tick so the first frame renders before the scan begins.
+    const id = noScan ? undefined : setTimeout(scan, 0);
+    return () => {
+      clearTimeout(id);
+      stopScan();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const save = () => {
-    add({ t: "rWeeds", kind: "field" });
+    const { photoB64, photo } = useSession.getState();
+    saveCheck({ kind: "field", weeds }, photoB64, !photo);
     goHome();
     toast(t("saved"));
   };
@@ -97,8 +147,8 @@ export default function Weeds() {
         {!from && <Chip label={t("retake")} onPress={() => router.back()} />}
       </Bar>
       <ScrollView contentContainerStyle={styles.scroll} bounces={false}>
-        <ScanPhoto kind="field" height={H}>
-          {BOXES.map(([l, tp], i) => {
+        <ScanPhoto kind="field" height={H} uri={saved ? (saved.photoUri ?? saved.photoUrl) : undefined}>
+          {weeds.map((w, i) => {
             const on = hi === i;
             const dim = hi !== null && !on;
             return (
@@ -107,7 +157,7 @@ export default function Weeds() {
                 pointerEvents="none"
                 style={[
                   styles.box,
-                  { left: `${l}%`, top: `${tp}%`, borderColor: c.amber, borderWidth: on ? 6 : 4 },
+                  { left: `${w.x * 100}%`, top: `${w.y * 100}%`, width: `${w.w * 100}%`, height: `${w.h * 100}%`, borderColor: c.amber, borderWidth: on ? 6 : 4 },
                   {
                     opacity: seen[i] ? (dim ? 0.4 : 1) : 0,
                     transitionProperty: "opacity",
@@ -136,7 +186,7 @@ export default function Weeds() {
               </Animated.View>
             );
           })}
-          {loading && <ScanLayer height={H} />}
+          {loading && !error && <ScanLayer key={run} height={H} />}
         </ScanPhoto>
 
         {loading ? (
@@ -181,25 +231,27 @@ export default function Weeds() {
                     >
                       <Text style={[styles.badgeText, { color: c.kInk }]}>{n + 1}</Text>
                     </Animated.View>
-                    <Text style={[styles.rowText, start(rtl), { color: white, fontSize: 18 * z }]}>{t("weedName")}</Text>
+                    <Text style={[styles.rowText, start(rtl), { color: white, fontSize: 18 * z }]}>{weedName(weeds[n]?.label ?? null, t)}</Text>
                   </View>
                 </Animated.View>
               ))}
             </View>
+            {error && <ErrorNote message={errorText(error, t)} color={white} onRetry={scan} />}
           </Verdict>
         ) : (
           <Verdict tone="soil" fill rise={noScan}>
             <Animated.View style={!noScan && !reduceMotion ? { animationName: fadeIn2, animationDuration: "380ms", animationTimingFunction: "ease-out" } : undefined}>
               <BigName color={white} min={38} vw={11} max={46}>
-                {t("pullOut")}
+                {weeds.length ? weedCount(t, weeds.length, "pullOut") : t("noWeeds")}
               </BigName>
-              <Meta color={white}>{t("pullSub")}</Meta>
+              <Meta color={white}>{weeds.length ? t("pullSub") : t("noWeedsSub")}</Meta>
             </Animated.View>
             <View style={styles.wList}>
-              {BOXES.map((_, i) => (
+              {weeds.map((w, i) => (
                 <WeedRow
                   key={i}
                   n={i + 1}
+                  name={weedName(w.label, t)}
                   first={i === 0}
                   on={hi === i}
                   onPress={() => setHi((h) => (h === i ? null : i))}
@@ -225,8 +277,13 @@ export default function Weeds() {
   );
 }
 
+/** A weed's display name. The detector's classes have no names in the catalog yet, so it shows the design's placeholder. */
+function weedName(_label: string | null, t: (k: "weedName") => string) {
+  return t("weedName");
+}
+
 /** `.w-list button`: tap to highlight that weed on the photo. */
-function WeedRow({ n, first, on, onPress }: { n: number; first: boolean; on: boolean; onPress: () => void }) {
+function WeedRow({ n, name, first, on, onPress }: { n: number; name: string; first: boolean; on: boolean; onPress: () => void }) {
   const { c, t, rtl, z } = useTheme();
   return (
     <Pressable
@@ -240,7 +297,7 @@ function WeedRow({ n, first, on, onPress }: { n: number; first: boolean; on: boo
           <Text style={[styles.badgeText, { color: c.kInk }]}>{n}</Text>
         </View>
         <Text style={[styles.rowText, start(rtl), { color: on ? c.amber : c.kWhite, fontSize: 18 * z, fontFamily: on ? body[600] : body[400] }]}>
-          {t("weedName")}
+          {name}
         </Text>
       </View>
     </Pressable>
@@ -250,7 +307,7 @@ function WeedRow({ n, first, on, onPress }: { n: number; first: boolean; on: boo
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flexGrow: 1 },
-  box: { position: "absolute", width: "20%", height: "24%", borderRadius: 12 },
+  box: { position: "absolute", borderRadius: 12 },
   badge: { position: "absolute", top: -20, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   badgeText: { fontFamily: display[800], fontSize: 16 },
   sbBar: { height: 6, borderRadius: 3, marginTop: 16, marginBottom: 6, overflow: "hidden" },

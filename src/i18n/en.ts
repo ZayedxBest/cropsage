@@ -89,7 +89,7 @@ export const en = {
 
   // ---- slot templates cut from the design's own sentences ----
   sureNot: "Not sure yet.", sureFairly: "Fairly sure.", replacesX: "This replaces the first answer, {x}.", agreeN: "{a} of {b} experts agree",
-  pullOutN: "Pull out {n} weeds", nWeeds: "{n} weeds in your field",
+  pullOutN: "Pull out {n} weeds", nWeeds: "{n} weeds in your field", diseaseOnCrop: "{disease} on {crop}", changedToX: "Changed to {x}", r2NoteX: "First scan said {x}. They read it and each other's reasons.",
 
   // ---- written for this step, need review ----
   pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",

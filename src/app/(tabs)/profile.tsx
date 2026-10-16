@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
+import * as Clipboard from "expo-clipboard";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -9,6 +10,7 @@ import { Expert } from "@/components/Expert";
 import { ChevIcon, SettingsSunIcon } from "@/components/icons";
 import { NAV_PAD } from "@/components/TabBar";
 import { buzz } from "@/lib/haptics";
+import { getRecoveryCode } from "@/lib/api";
 import { route } from "@/lib/nav";
 import { useChecks } from "@/state/checks";
 import { useProfile, type FarmType } from "@/state/profile";
@@ -100,6 +102,10 @@ export default function Profile() {
           </View>
         </Group>
 
+        <Group title={t("recoveryCode")}>
+          <RecoveryCode />
+        </Group>
+
         <View style={styles.group}>
           <LinkRow label={t("settings")} onPress={() => router.push(route("/settings"))} />
         </View>
@@ -172,6 +178,54 @@ function Field({ label, value, placeholder, onChange, autoComplete }: FieldProps
 }
 
 /** `.link-row`: a full-width row button with an icon and a chevron. */
+/** The recovery code that brings this farm's checks back on a new phone, with a Copy button. */
+function RecoveryCode() {
+  const { c, t, rtl, z } = useTheme();
+  const [code, setCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    // The code is made when the phone first registers, which may still be happening.
+    const load = () => getRecoveryCode().then((v) => alive && setCode(v));
+    load();
+    const id = setInterval(() => !code && load(), 2000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [code]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const id = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(id);
+  }, [copied]);
+
+  if (!code) return null;
+  return (
+    <View style={[styles.codeCard, { backgroundColor: c.film }]}>
+      <View style={[styles.codeRow, row(rtl)]}>
+        <Text selectable style={[styles.code, { color: c.ink, fontSize: 20 * z }]} accessibilityLabel={code.split("").join(" ")}>
+          {code}
+        </Text>
+        <Pressable
+          onPress={async () => {
+            await Clipboard.setStringAsync(code);
+            setCopied(true);
+            buzz(6);
+          }}
+          accessibilityRole="button"
+          style={[styles.copyBtn, { borderColor: c.line, backgroundColor: c.paper, minHeight: 46 * z }]}
+        >
+          <Text style={{ color: c.ink, fontFamily: body[600], fontSize: 15 * z }}>{copied ? t("copied") : t("copy")}</Text>
+        </Pressable>
+      </View>
+      <Text style={[styles.codeSub, start(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("recoverySub")}</Text>
+    </View>
+  );
+}
+
 function LinkRow({ label, onPress }: { label: string; onPress: () => void }) {
   const { c, rtl, z, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
@@ -235,4 +289,9 @@ const styles = StyleSheet.create({
   input: { borderRadius: 16, borderWidth: 2, paddingHorizontal: 16, fontFamily: body[400] },
   link: { alignItems: "center", gap: 14, borderRadius: 20, paddingHorizontal: 18 },
   linkText: { flex: 1, fontFamily: body[600] },
+  codeCard: { borderRadius: 20, padding: 16, gap: 8 },
+  codeRow: { alignItems: "center", gap: 12 },
+  code: { flex: 1, fontFamily: display[700], letterSpacing: 1, writingDirection: "ltr" },
+  copyBtn: { borderWidth: 2, borderRadius: 14, paddingHorizontal: 16, alignItems: "center", justifyContent: "center" },
+  codeSub: { fontFamily: body[400] },
 });

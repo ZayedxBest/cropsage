@@ -25,5 +25,5 @@ export function startScan(mode: "leaf" | "weed") {
 /** `[data-open]`: open a saved check from Home or My checks. It comes back to where it was opened. */
 export function openCheck(check: Check, from: "home" | "history") {
   useSession.setState({ photo: null, mode: check.kind === "field" ? "weed" : "leaf" });
-  router.push({ pathname: route(check.kind === "field" ? "/weeds" : "/second") as never, params: { from } });
+  router.push({ pathname: route(check.kind === "field" ? "/weeds" : "/second") as never, params: { from, checkId: check.id } });
 }

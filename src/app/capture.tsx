@@ -27,11 +27,11 @@ export default function Capture() {
     let res: ImagePicker.ImagePickerResult | null = null;
     try {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (perm.granted) res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8 });
+      if (perm.granted) res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
     } catch {}
     if (!res) {
       try {
-        res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+        res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
       } catch {}
     }
     const uri = res && !res.canceled ? res.assets[0]?.uri : undefined;

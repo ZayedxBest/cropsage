@@ -13,7 +13,14 @@ import { Sparks } from "@/components/Sparks";
 import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { Btn, keySkin } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
+import { roundSays } from "@/components/debate/says";
+import { ErrorNote } from "@/components/scan/ErrorNote";
+import { disease } from "@/i18n/format";
+import type { ApiErrorKind } from "@/lib/api";
+import { startDebate, useDebate } from "@/lib/debateRun";
+import { errorText } from "@/lib/errors";
 import { goHome, route } from "@/lib/nav";
+import type { ExpertId } from "@/lib/types";
 import { toast, useSession } from "@/state/session";
 import { useSettings } from "@/state/settings";
 import { body, display, em, useTheme } from "@/theme";
@@ -25,7 +32,7 @@ const CONVERGE = ["M50 0 C 50 34 150 26 150 60", "M150 0 L 150 60", "M250 0 C 25
 
 /** `checking()`: the three experts answer alone, talk it over, and agree. Then green floods into the result. */
 export default function Checking() {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
+  const { c, t, lang, rtl, z, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const notify = useSettings((s) => s.notify);
@@ -37,12 +44,27 @@ export default function Checking() {
   const [judge, setJudge] = useState(false);
   const [judgeBurst, setJudgeBurst] = useState(0);
   const [reveal, setReveal] = useState<{ x: number; y: number; s: number } | null>(null);
+  const [failed, setFailed] = useState<ApiErrorKind | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const mainRef = useRef<View>(null);
   const judgeRef = useRef<View>(null);
 
+  const opinions = useDebate((s) => s.opinions);
+  const verdict = useDebate((s) => s.verdict);
+  const r1 = roundSays(opinions, 1, lang);
+  const r2 = roundSays(opinions, 2, lang, verdict?.diseaseId);
+  const changed = (id: ExpertId) => opinions.some((o) => o.expert === id && o.round === 2 && o.changed);
+
+  /**
+   * The design's timeline, but each round waits for the experts' real answers. The design's timings
+   * are the minimum, so fast answers still play out at the design's pace.
+   */
   useEffect(() => {
+    let live = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
-    const at = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
+    const unsubs: (() => void)[] = [];
+    const at = (ms: number, fn: () => void) => timers.push(setTimeout(() => live && fn(), ms));
+    const sleep = (ms: number) => new Promise<void>((r) => timers.push(setTimeout(r, Math.max(0, ms))));
     const set = (i: number, patch: Partial<AgentState> | ((a: AgentState) => Partial<AgentState>)) =>
       setAg((all) => all.map((a, j) => (j === i ? { ...a, ...(typeof patch === "function" ? patch(a) : patch) } : a)));
     const hop = (i: number) => set(i, (a) => ({ hop: a.hop + 1 }));
@@ -50,34 +72,89 @@ export default function Checking() {
       setStep(n);
       buzz(6);
     };
+    type S = ReturnType<typeof useDebate.getState>;
+    /** Resolves when the debate reaches `ready`; rejects with the error kind if it fails. */
+    const until = (ready: (s: S) => boolean) =>
+      new Promise<void>((resolve, reject) => {
+        const check = (s: S) => {
+          if (s.status === "error") reject(s.error ?? "server");
+          else if (ready(s)) resolve();
+          else return false;
+          return true;
+        };
+        if (check(useDebate.getState())) return;
+        const unsub = useDebate.subscribe((s) => {
+          if (check(s)) unsub();
+        });
+        unsubs.push(unsub);
+      });
+    const answered = (round: 1 | 2) => (s: S) => {
+      const done = s.opinions.filter((o) => o.round === round).length + s.failed.filter((f) => f.round === round).length;
+      // Round 2 only has the experts that made it through round 1.
+      const expected = round === 1 ? 3 : 3 - s.failed.filter((f) => f.round === 1).length;
+      return done >= expected;
+    };
+    const has = (id: ExpertId, round: 1 | 2) => useDebate.getState().opinions.some((o) => o.expert === id && o.round === round);
+    const didChange = (id: ExpertId) => useDebate.getState().opinions.some((o) => o.expert === id && o.round === 2 && o.changed);
 
-    // intro
-    [0, 1, 2].forEach((i) => at(250 + i * 150, () => (set(i, { in: true }), buzz(5))));
-    // round 1: each on its own
-    at(800, () => phase(1));
-    [0, 1, 2].forEach((i) => at(950 + i * 120, () => set(i, { typing: true })));
-    [0, 1, 2].forEach((i) => at(2300 + i * 330, () => (set(i, { r1: true, typing: false }), hop(i), buzz(8))));
-    // round 2: talking it over
-    at(3700, () => phase(2));
-    [0, 1, 2].forEach((i) => at(3850 + i * 100, () => set(i, { typing: true, r1: false })));
-    [0, 1].forEach((i) => at(5300 + i * 260, () => (set(i, { r2: true, typing: false }), hop(i), buzz(8))));
-    at(5900, () => {
-      set(2, (a) => ({ r2: true, flipped: true, typing: false, burst: a.burst + 1 }));
-      hop(2);
-      at(500, () => hop(2));
-      buzz([10, 30, 16]);
-    });
-    // judge
-    at(6900, () => phase(3));
-    at(7100, () => setLines(true));
-    at(7750, () => {
+    (async () => {
+      // intro
+      [0, 1, 2].forEach((i) => at(250 + i * 150, () => (set(i, { in: true }), buzz(5))));
+      // round 1: each on its own (design: answers from 2300ms, 330ms apart)
+      at(800, () => phase(1));
+      [0, 1, 2].forEach((i) => at(950 + i * 120, () => set(i, { typing: true })));
+      await Promise.all([sleep(2300), until(answered(1))]);
+      for (const [i, a] of DEBATE.entries()) {
+        if (!live) return;
+        if (has(a.id, 1)) {
+          set(i, { r1: true, typing: false });
+          hop(i);
+          buzz(8);
+        } else set(i, { typing: false });
+        await sleep(330);
+      }
+      // round 2: talking it over (design: 1400ms after the first answer, then 1600ms of typing)
+      await sleep(1400 - 330 * 3);
+      if (!live) return;
+      phase(2);
+      DEBATE.forEach((a, i) => at(150 + i * 100, () => has(a.id, 1) && set(i, { typing: true, r1: false })));
+      await Promise.all([sleep(1600), until(answered(2))]);
+      // Those who kept their answer speak first; whoever changed their mind flips last.
+      const order = [...DEBATE.entries()].sort(([, a], [, b]) => Number(didChange(a.id)) - Number(didChange(b.id)));
+      for (const [i, a] of order) {
+        if (!live) return;
+        if (!has(a.id, 2)) {
+          set(i, { typing: false });
+          continue;
+        }
+        if (didChange(a.id)) {
+          await sleep(80);
+          set(i, (s) => ({ r2: true, flipped: true, typing: false, burst: s.burst + 1 }));
+          hop(i);
+          at(500, () => hop(i));
+          buzz([10, 30, 16]);
+        } else {
+          set(i, { r2: true, typing: false });
+          hop(i);
+          buzz(8);
+        }
+        await sleep(260);
+      }
+      // judge (design: phase 3 a second after the last answer, card 850ms later)
+      await sleep(1000);
+      if (!live) return;
+      phase(3);
+      await sleep(200);
+      setLines(true);
+      await Promise.all([sleep(650), until((s) => s.status === "done")]);
+      if (!live) return;
       setJudge(true);
       setJudgeBurst((n) => n + 1);
       [0, 1, 2].forEach((i) => at(i * 70, () => hop(i)));
       buzz([16, 40, 26]);
-    });
-    // flood into the result
-    at(8900, () => {
+      await sleep(1150);
+      if (!live) return;
+      // flood into the result
       const m = mainRef.current;
       const j = judgeRef.current;
       if (!m || !j) {
@@ -93,18 +170,41 @@ export default function Checking() {
           at(reduceMotion ? 100 : 760, () => router.replace(route("/second")));
         });
       });
+    })().catch((kind: ApiErrorKind) => {
+      if (!live) return;
+      setAg((all) => all.map((a) => ({ ...a, typing: false })));
+      setFailed(kind);
     });
-    return () => timers.forEach(clearTimeout);
-    // The debate plays once per visit.
+
+    return () => {
+      live = false;
+      timers.forEach(clearTimeout);
+      unsubs.forEach((u) => u());
+    };
+    // The debate plays once per attempt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
+
+  const retry = () => {
+    const { photoB64, first } = useSession.getState();
+    if (!photoB64 || !first) {
+      router.back();
+      return;
+    }
+    setFailed(null);
+    setAg(DEBATE.map(() => AGENT_IDLE));
+    setStep(0);
+    setLines(false);
+    setJudge(false);
+    startDebate(photoB64, first);
+    setAttempt((n) => n + 1);
+  };
 
   const onNotify = () => {
-    const session = useSession.getState();
-    session.setPending("waiting");
+    // The debate keeps running; the home banner turns to "ready" when it finishes.
+    useSession.getState().setPending(useDebate.getState().status === "done" ? "ready" : "waiting");
     goHome();
     toast(t("notifyToast"));
-    setTimeout(() => useSession.getState().setPending("ready"), 4000);
   };
 
   const m = reduceMotion ? 0 : 1;
@@ -166,7 +266,7 @@ export default function Checking() {
 
         <View style={[styles.squad, row(rtl)]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {DEBATE.map((a, i) => (
-            <Agent key={a.kind} agent={a} state={ag[i]} size={112} />
+            <Agent key={a.kind} agent={a} state={ag[i]} r1={r1[a.id]} r2={r2[a.id]} changed={changed(a.id)} size={112} />
           ))}
         </View>
 
@@ -209,7 +309,7 @@ export default function Checking() {
               ]}
             >
               <Text style={[styles.judgeSmall, center(rtl), { fontSize: 13 * z }]}>{t("final")}</Text>
-              <Text style={[styles.judgeStrong, center(rtl), { fontSize: 25 * z, letterSpacing: em(-0.02, 25 * z) }]}>{t("early")}</Text>
+              <Text style={[styles.judgeStrong, center(rtl), { fontSize: 25 * z, letterSpacing: em(-0.02, 25 * z) }]}>{verdict ? disease(lang, verdict.diseaseId) : ""}</Text>
             </Animated.View>
           </View>
           <Sparks burst={judgeBurst} />
@@ -217,7 +317,11 @@ export default function Checking() {
       </View>
 
       <View style={[styles.bottom, { paddingBottom: 28 + insets.bottom }]}>
-        {notify && <Btn variant="dark" label={t("notify")} icon={<BellIcon size={24 * z} color="#fff" />} onPress={onNotify} />}
+        {failed ? (
+          <ErrorNote message={errorText(failed, t)} color={c.ink} onRetry={retry} />
+        ) : (
+          notify && <Btn variant="dark" label={t("notify")} icon={<BellIcon size={24 * z} color="#fff" />} onPress={onNotify} />
+        )}
       </View>
 
       {reveal && (

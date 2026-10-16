@@ -8,6 +8,8 @@ import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { AaLabel, Seg } from "@/components/ui/Seg";
 import { Switch } from "@/components/ui/Switch";
 import { buzz } from "@/lib/haptics";
+import { route } from "@/lib/nav";
+import { clearAllChecks } from "@/lib/sync";
 import { speak } from "@/lib/speech";
 import { useChecks } from "@/state/checks";
 import { useOnboarded } from "@/state/onboarded";
@@ -22,7 +24,6 @@ export default function Settings() {
   const insets = useSafeAreaInsets();
   const settings = useSettings();
   const checks = useChecks((s) => s.checks);
-  const clear = useChecks((s) => s.clear);
   const [armed, setArmed] = useState(false);
 
   // "Tap again" disarms itself after 3 seconds.
@@ -53,7 +54,7 @@ export default function Settings() {
       return;
     }
     setArmed(false);
-    clear();
+    clearAllChecks();
     toast(t("cleared"));
     buzz([12, 40, 20]);
   };
@@ -152,6 +153,10 @@ export default function Settings() {
                 disabled={!checks.length}
                 onPress={onClear}
               />
+            </Row>
+            <Row>
+              <RowText title={t("restoreTitle")} />
+              <SetBtn label={t("restoreBtn")} onPress={() => router.push(route("/restore"))} />
             </Row>
           </Card>
         </Group>

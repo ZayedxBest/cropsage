@@ -13,13 +13,16 @@ type Props = {
   height: number;
   /** Leaf rings that are showing (only for the sample photo). */
   rings?: boolean[];
+  /** Show this photo instead of the current scan's (a saved check). Null means the drawn stand-in. */
+  uri?: string | null;
   children?: ReactNode;
 };
 
 /** `.photo`: the farmer's photo (or the sample), growing taller while it is scanned (560ms, drawer curve). */
-export function ScanPhoto({ kind, height, rings, children }: Props) {
+export function ScanPhoto({ kind, height, rings, uri, children }: Props) {
   const { t, reduceMotion } = useTheme();
-  const photo = useSession((s) => s.photo);
+  const scanPhoto = useSession((s) => s.photo);
+  const photo = uri === undefined ? scanPhoto : uri;
   return (
     <Animated.View
       style={[

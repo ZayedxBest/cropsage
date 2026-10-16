@@ -12,6 +12,10 @@ type SessionStore = {
   mode: HomeMode;
   /** The photo the farmer took (`S.photo`); null means the sample stand-in. */
   photo: string | null;
+  /** The same photo shrunk and re-encoded as base64 JPEG, ready to send (sample photo included). */
+  photoB64: string | null;
+  /** The base model's first answer for the current photo. */
+  first: import("@/lib/types").FirstAnswer | null;
   iris: IrisOrigin | null;
   toast: { msg: string; key: number } | null;
   /** The splash plays once per app launch. */
@@ -32,6 +36,8 @@ export const useSession = create<SessionStore>()((set) => ({
   pending: null,
   mode: "leaf",
   photo: null,
+  photoB64: null,
+  first: null,
   iris: null,
   toast: null,
   splashShown: false,
@@ -39,7 +45,7 @@ export const useSession = create<SessionStore>()((set) => ({
   setHomeMode: (homeMode) => set({ homeMode }),
   setPending: (pending) => set({ pending }),
   setMode: (mode) => set({ mode }),
-  setPhoto: (photo) => set({ photo }),
+  setPhoto: (photo) => set({ photo, photoB64: null, first: null }),
   startIris: (x, y) => set({ iris: { x, y, key: Date.now() } }),
   clearIris: () => set({ iris: null }),
   setSplashShown: () => set({ splashShown: true }),

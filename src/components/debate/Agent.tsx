@@ -9,13 +9,17 @@ import { Expert, type ExpertKind } from "../Expert";
 import { ChevIcon } from "../icons";
 import { Sparks } from "../Sparks";
 
+/** Bubble colour: "early" is the green `.v-early`, "late" the amber `.v-late`. */
 export type Answer = "early" | "late";
 
-/** The squad's answers in each round (`SQUAD` in the design). Leafy changes its mind. */
-export const DEBATE: { kind: ExpertKind; name: StringKey; model: string; r1: Answer; r2: Answer }[] = [
-  { kind: "sprout", name: "nmA", model: "[VLM 1]", r1: "early", r2: "early" },
-  { kind: "hat", name: "nmB", model: "[VLM 2]", r1: "early", r2: "early" },
-  { kind: "leaf", name: "nmC", model: "[VLM 3]", r1: "late", r2: "early" },
+/** What an expert says in a round: the one-word disease label and its colour. */
+export type Say = { label: string; tone: Answer };
+
+/** The squad in the design's order, with the design's model placeholders. */
+export const DEBATE: { id: "sprout" | "hat" | "leaf"; kind: ExpertKind; name: StringKey; model: string }[] = [
+  { id: "sprout", kind: "sprout", name: "nmA", model: "[VLM 1]" },
+  { id: "hat", kind: "hat", name: "nmB", model: "[VLM 2]" },
+  { id: "leaf", kind: "leaf", name: "nmC", model: "[VLM 3]" },
 ];
 
 export type AgentState = { in: boolean; typing: boolean; r1: boolean; r2: boolean; flipped: boolean; hop: number; burst: number };
@@ -51,15 +55,24 @@ export function useAnswerColors() {
   return (a: Answer) => (a === "early" ? { bg: c.frond, fg: c.kWhite } : { bg: c.amber, fg: c.kInk });
 }
 
-type Props = { agent: (typeof DEBATE)[number]; state: AgentState; size?: number };
+type Props = {
+  agent: (typeof DEBATE)[number];
+  state: AgentState;
+  r1: Say | null;
+  r2: Say | null;
+  /** Changed its answer between rounds: flip, sparks and "Changed its mind". */
+  changed: boolean;
+  size?: number;
+};
 
 /** `agentHTML()`: one expert on stage with speech bubbles, a name, and the answer trail. */
-export function Agent({ agent, state, size = 112 }: Props) {
+export function Agent({ agent, state, r1, r2, changed, size = 112 }: Props) {
   const { c, t, rtl, z, reduceMotion } = useTheme();
   const colors = useAnswerColors();
-  const changer = agent.r1 !== agent.r2;
+  const changer = changed;
   const m = reduceMotion ? 0 : 1;
-  const label = (a: Answer) => t(a === "early" ? "shortEarly" : "shortLate");
+  const c1 = colors(r1?.tone ?? "early");
+  const c2 = colors(r2?.tone ?? "early");
 
   return (
     <Animated.View
@@ -76,8 +89,8 @@ export function Agent({ agent, state, size = 112 }: Props) {
     >
       {/* speech bubbles stacked in the same spot above the head */}
       <View style={styles.bubbles} pointerEvents="none">
-        <Bubble show={state.r1} bg={colors(agent.r1).bg}>
-          <Text style={[styles.bubText, { color: colors(agent.r1).fg }]}>{label(agent.r1)}</Text>
+        <Bubble show={state.r1 && !!r1} bg={c1.bg}>
+          <Text style={[styles.bubText, { color: c1.fg }]}>{r1?.label}</Text>
         </Bubble>
         <Bubble show={state.typing} bg={c.film}>
           <View style={styles.dots}>
@@ -99,8 +112,8 @@ export function Agent({ agent, state, size = 112 }: Props) {
             ))}
           </View>
         </Bubble>
-        <Bubble show={state.r2} bg={colors(agent.r2).bg} flip={changer && state.flipped && state.r2}>
-          <Text style={[styles.bubText, { color: colors(agent.r2).fg }]}>{label(agent.r2)}</Text>
+        <Bubble show={state.r2 && !!r2} bg={c2.bg} flip={changer && state.flipped && state.r2}>
+          <Text style={[styles.bubText, { color: c2.fg }]}>{r2?.label}</Text>
         </Bubble>
       </View>
 
@@ -135,7 +148,7 @@ export function Agent({ agent, state, size = 112 }: Props) {
           styles.trail,
           row(rtl),
           {
-            opacity: state.r2 ? 1 : 0,
+            opacity: state.r2 && r1 && r2 ? 1 : 0,
             transform: [{ translateY: state.r2 ? 0 : 4 }],
             transitionProperty: ["opacity", "transform"],
             transitionDuration: [260 * m, 300 * m],
@@ -143,9 +156,9 @@ export function Agent({ agent, state, size = 112 }: Props) {
           },
         ]}
       >
-        <View style={[styles.tchip, { backgroundColor: colors(agent.r1).bg }]} />
+        <View style={[styles.tchip, { backgroundColor: c1.bg }]} />
         <ChevIcon size={12} w={3} color={c.muted} flip={rtl} />
-        <View style={[styles.tchip, { backgroundColor: colors(agent.r2).bg }]} />
+        <View style={[styles.tchip, { backgroundColor: c2.bg }]} />
       </Animated.View>
 
       {changer && (

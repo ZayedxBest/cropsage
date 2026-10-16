@@ -5,6 +5,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SPOT_COUNT, spotFractions } from "@/components/photos";
+import { ErrorNote } from "@/components/scan/ErrorNote";
 import { ScanLayer } from "@/components/scan/ScanLayer";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Fine, Lead, Meta, Verdict } from "@/components/scan/Verdict";
@@ -12,9 +13,15 @@ import { ScanSteps, type StepState } from "@/components/ScanSteps";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
 import { Btn } from "@/components/ui/Button";
 import { Sheet, SheetP, SheetTitle } from "@/components/ui/Sheet";
+import { disease, metaLine } from "@/i18n/format";
+import { ApiError, diagnose, type ApiErrorKind } from "@/lib/api";
+import { startDebate } from "@/lib/debateRun";
+import { errorText } from "@/lib/errors";
 import { buzz } from "@/lib/haptics";
 import { route } from "@/lib/nav";
+import { photoForScan } from "@/lib/photo";
 import { speak } from "@/lib/speech";
+import type { FirstAnswer } from "@/lib/types";
 import { useSession } from "@/state/session";
 import { display, em, useTheme } from "@/theme";
 import { start } from "@/theme/rtl";
@@ -25,9 +32,11 @@ const T0 = 180;
 // @keyframes barFill
 const barFill = { from: { width: "0%" as const }, to: { width: "100%" as const } };
 
-/** `result()`: scan the leaf photo, then show the first, unsure answer. */
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** `result()`: scan the leaf photo, then show the base model's first answer. */
 export default function Result() {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
+  const { c, t, lang, rtl, z, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const photo = useSession((s) => s.photo);
@@ -38,55 +47,94 @@ export default function Result() {
   const [found, setFound] = useState(0);
   const [steps, setSteps] = useState<[StepState, StepState]>(["now", "idle"]);
   const [sheet, setSheet] = useState(false);
+  const [answer, setAnswer] = useState<FirstAnswer | null>(null);
+  const [error, setError] = useState<ApiErrorKind | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  /** Bumped on every scan and on blur, so a stale scan can't update the screen. */
+  const scanId = useRef(0);
 
   const W = Math.min(winW, 440);
   const scanH = Math.min(0.54 * winH, 460);
   const restH = Math.min(0.46 * winH, 380);
 
-  // go("result") always scans again, including when coming back from the expert check.
-  useFocusEffect(
-    useCallback(() => {
-      const reduce = reduceMotion;
-      const d = reduce ? 0 : D;
-      const t0 = reduce ? 0 : T0;
-      const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
-      setLoading(true);
-      setRun((n) => n + 1);
-      setSeen(Array(SPOT_COUNT).fill(false));
-      setFound(0);
-      setSteps(["now", "idle"]);
+  const stop = () => {
+    scanId.current++;
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+  };
 
-      // The beam reaches each spot in turn (sample photo only: a real photo has no marked spots).
-      if (!photo) {
-        const order = spotFractions(W, scanH)
-          .map((f, i) => ({ f, i }))
-          .sort((a, b) => a.f - b.f);
-        order.forEach(({ f, i }) =>
+  /**
+   * The beam sweeps while the photo goes to the base model. The answer shows once both the sweep
+   * and the server are done, so a fast answer still gets the design's full scan.
+   */
+  const scan = () => {
+    stop();
+    const me = scanId.current;
+    const live = () => scanId.current === me;
+    const d = reduceMotion ? 0 : D;
+    const t0 = reduceMotion ? 0 : T0;
+    const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(() => live() && fn(), ms));
+    setLoading(true);
+    setError(null);
+    setAnswer(null);
+    setRun((n) => n + 1);
+    setSeen(Array(SPOT_COUNT).fill(false));
+    setFound(0);
+    setSteps(["now", "idle"]);
+
+    // The beam reaches each drawn spot in turn (sample photo only: a real photo has no marked spots).
+    if (!photo) {
+      spotFractions(W, scanH)
+        .map((f, i) => ({ f, i }))
+        .sort((a, b) => a.f - b.f)
+        .forEach(({ f, i }) =>
           at(t0 + f * d, () => {
             setSeen((s) => s.map((v, j) => v || j === i));
             setFound((n) => n + 1);
             buzz(8);
           }),
         );
-      }
-      at(t0 + d, () => {
-        setSteps(["done", "now"]);
-        buzz(8);
-      });
-      at(t0 + d + 520, () => {
+    }
+    at(t0 + d, () => {
+      setSteps(["done", "now"]);
+      buzz(8);
+    });
+
+    const request = (async () => {
+      const b64 = await photoForScan(photo, "leaf");
+      useSession.setState({ photoB64: b64 });
+      const first = await diagnose(b64, lang);
+      useSession.setState({ first });
+      return first;
+    })();
+
+    (async () => {
+      try {
+        const [first] = await Promise.all([request, wait(t0 + d + 520)]);
+        if (!live()) return;
         setSteps(["done", "done"]);
         buzz([12, 40, 20]);
-      });
-      at(t0 + d + (reduce ? 300 : 1000), () => {
+        await wait(reduceMotion ? 300 : 480);
+        if (!live()) return;
+        setAnswer(first);
         setLoading(false);
-        speak(`${t("looksLike")} ${t("late")}. ${t("metaNotSure")}`);
-      });
+        speak(
+          first.recognized
+            ? `${t("looksLike")} ${disease(lang, first.diseaseId)}. ${metaLine(t, lang, first.diseaseId, first.sureness)}`
+            : t("unrecognized"),
+        );
+      } catch (e) {
+        await wait(t0 + d);
+        if (live()) setError(e instanceof ApiError ? e.kind : "server");
+      }
+    })();
+  };
 
-      return () => {
-        timers.current.forEach(clearTimeout);
-        timers.current = [];
-      };
+  // go("result") always scans again, including when coming back from the expert check.
+  useFocusEffect(
+    useCallback(() => {
+      scan();
+      return stop;
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
@@ -94,6 +142,8 @@ export default function Result() {
   const back = () => router.back();
   const secondOpinion = () => {
     setSheet(false);
+    const { photoB64, first } = useSession.getState();
+    if (photoB64 && first) startDebate(photoB64, first);
     router.push(route("/checking"));
   };
 
@@ -101,7 +151,7 @@ export default function Result() {
     <View style={[styles.screen, { backgroundColor: c.paper, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} bounces={false}>
         <ScanPhoto kind="leaf" height={loading ? scanH : restH} rings={seen}>
-          {loading && <ScanLayer key={run} height={scanH} />}
+          {loading && !error && <ScanLayer key={run} height={scanH} />}
         </ScanPhoto>
 
         {loading ? (
@@ -136,16 +186,25 @@ export default function Result() {
                 { label: t("stepMatch"), state: steps[1] },
               ]}
             />
+            {error && <ErrorNote message={errorText(error, t)} color={c.ink} onRetry={scan} />}
           </Verdict>
-        ) : (
+        ) : answer?.recognized ? (
           <Verdict tone="amber" fill rise>
             <Lead color={c.kInk}>{t("looksLike")}</Lead>
-            <BigName color={c.kInk}>{t("late")}</BigName>
-            <Meta color={c.kInk}>{t("metaNotSure")}</Meta>
+            <BigName color={c.kInk}>{disease(lang, answer.diseaseId)}</BigName>
+            <Meta color={c.kInk}>{metaLine(t, lang, answer.diseaseId, answer.sureness)}</Meta>
             <View style={[styles.actions, { paddingBottom: insets.bottom }]}>
               <Btn variant="dark" label={t("second")} sub={t("secondSub")} onPress={secondOpinion} />
               <Btn variant="line" label={t("whatDo")} color={c.kInk} onPress={() => setSheet(true)} />
               <Fine color={c.kInk}>{t("agro")}</Fine>
+            </View>
+          </Verdict>
+        ) : (
+          // The base model didn't recognize the photo (not a leaf, or not a class we know).
+          <Verdict tone="amber" fill rise>
+            <Meta color={c.kInk}>{t("unrecognized")}</Meta>
+            <View style={[styles.actions, { paddingBottom: insets.bottom }]}>
+              <Btn variant="dark" label={t("retake")} onPress={back} />
             </View>
           </Verdict>
         )}
