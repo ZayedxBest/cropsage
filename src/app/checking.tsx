@@ -1,7 +1,7 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { StyleSheet, Text, View, useWindowDimensions, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
@@ -46,8 +46,8 @@ export default function Checking() {
   const [reveal, setReveal] = useState<{ x: number; y: number; s: number } | null>(null);
   const [failed, setFailed] = useState<ApiErrorKind | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const mainRef = useRef<View>(null);
-  const judgeRef = useRef<View>(null);
+  const mainRef = useRef<ViewInstance>(null);
+  const judgeRef = useRef<ViewInstance>(null);
 
   const opinions = useDebate((s) => s.opinions);
   const verdict = useDebate((s) => s.verdict);

@@ -1,5 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { buzz } from "@/lib/haptics";
@@ -193,7 +193,7 @@ export const CropAdder = forwardRef<CropAdderHandle, AdderProps>(function CropAd
   const [focused, setFocused] = useState(false);
   const [shake, setShake] = useState(0);
   const [pressed, setPressed] = useState(false);
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus(), blur: () => input.current?.blur() }));
 
   const doShake = () => {

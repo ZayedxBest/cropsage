@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Enter } from "@/components/Enter";
@@ -34,7 +34,7 @@ export default function Home() {
   const [rot, setRot] = useState(lensRot);
   const [bump, setBump] = useState(0);
   const [enter, setEnter] = useState(0);
-  const shootRef = useRef<View>(null);
+  const shootRef = useRef<ViewInstance>(null);
   const swipeX = useRef<number | null>(null);
 
   // @media (max-height:760px), measured in CSS pixels (zoom shrinks the viewport)

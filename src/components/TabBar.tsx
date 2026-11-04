@@ -23,7 +23,7 @@ const TABS: Record<string, { label: StringKey; Icon: typeof NavHomeIcon }> = {
 const IDLE = "#EFE8DF";
 
 /** Bottom navigation: floating pill with a sliding highlight (#nav in the design). */
-export function TabBar({ state, navigation }: BottomTabBarProps) {
+export function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const { c, t, rtl, highContrast, reduceMotion } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: winW } = useWindowDimensions();
@@ -78,9 +78,9 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
                 idleColor={idleColor}
                 reduceMotion={reduceMotion}
                 onPress={() => {
-                  const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+                  const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
                   if (!focused && !event.defaultPrevented) {
-                    navigation.navigate(route.name, route.params);
+                    navigateToTab(route.key);
                     buzz(6);
                   }
                 }}

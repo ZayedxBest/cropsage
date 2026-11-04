@@ -2,7 +2,7 @@
 
 # CropSage
 
-CropSage is a React Native app built with Expo SDK 57, TypeScript and expo-router.
+CropSage is a React Native app built with Expo SDK 58, TypeScript and expo-router.
 
 ## Source of truth
 

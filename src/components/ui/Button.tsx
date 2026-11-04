@@ -1,5 +1,5 @@
 import { forwardRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewInstance, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { body, useTheme } from "@/theme";
@@ -33,7 +33,7 @@ type Props = {
  * `.btn` and its variants. Amber, dark and green buttons are tactile keys: a lit top edge and a solid
  * lip that collapses when pressed. Line and text buttons shrink slightly instead.
  */
-export const Btn = forwardRef<View, Props>(function Btn(
+export const Btn = forwardRef<ViewInstance, Props>(function Btn(
   { variant, label, sub, icon, color, onPress, disabled, disabledOpacity = 0.4, style, minHeight = 64, fontSize = 19, accessibilityLabel, inline },
   ref,
 ) {

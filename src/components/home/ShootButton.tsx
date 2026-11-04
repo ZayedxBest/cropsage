@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import { forwardRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import type { HomeMode } from "@/state/session";
@@ -21,7 +21,7 @@ type Props = {
 const bumpKf = { "0%": { transform: [{ scale: 1 }] }, "40%": { transform: [{ scale: 1.03 }] }, "100%": { transform: [{ scale: 1 }] } };
 
 /** `.shoot`: the big "Take photo" key. Green for leaves, soil for weeds, with a lip that collapses on press. */
-export const ShootButton = forwardRef<View, Props>(function ShootButton({ mode, compact, bump, onPress }, ref) {
+export const ShootButton = forwardRef<ViewInstance, Props>(function ShootButton({ mode, compact, bump, onPress }, ref) {
   const { c, t, rtl, z, dark, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
   const m = reduceMotion ? 0 : 1;

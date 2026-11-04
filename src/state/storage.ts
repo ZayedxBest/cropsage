@@ -20,5 +20,6 @@ export function useHydrated(stores: Persisted[]) {
     },
     [stores],
   );
-  return useSyncExternalStore(subscribe, () => stores.every((s) => s.persist.hasHydrated()));
+  // Web pages are rendered on the server per request (SDK 58), where nothing has been loaded yet.
+  return useSyncExternalStore(subscribe, () => stores.every((s) => s.persist.hasHydrated()), () => false);
 }

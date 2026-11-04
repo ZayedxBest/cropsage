@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type TextInputInstance } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -90,7 +90,7 @@ export default function Onboard() {
   const [bounce, setBounce] = useState<Record<string, number>>({});
   const [build, setBuild] = useState<StepState[]>(["now", "idle", "idle"]);
   const adder = useRef<CropAdderHandle>(null);
-  const farmInput = useRef<TextInput>(null);
+  const farmInput = useRef<TextInputInstance>(null);
 
   // Continue nudges when it becomes enabled (not when a new step opens).
   const valid = obValid(ob);
@@ -493,7 +493,7 @@ function NameField({ name, onChange, onSubmit }: { name: string; onChange: (v: s
 }
 
 /** Step 2: `.ob-other input` for another kind of farm. */
-function OtherFarm({ value, onChange, ref }: { value: string; onChange: (v: string) => void; ref: React.Ref<TextInput> }) {
+function OtherFarm({ value, onChange, ref }: { value: string; onChange: (v: string) => void; ref: React.Ref<TextInputInstance> }) {
   const { c, t, rtl, z } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
