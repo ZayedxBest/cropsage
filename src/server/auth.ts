@@ -65,7 +65,7 @@ async function issueToken(deviceId: string) {
 
 const HOUR = 3600;
 
-async function limitByIp(ip: string, action: "register" | "recover", max: number) {
+async function limitByIp(ip: string, action: "register", max: number) {
   if ((await getStore().bump(`${action}:${ip}`, HOUR)) > max) {
     throw new HttpError(429, "Too many attempts. Try again later.", "rate_limited");
   }
@@ -82,22 +82,31 @@ export async function registerDevice(ip: string) {
 
 /**
  * New phone or reinstall: trade the recovery code for a fresh token on the same device.
- * Rate-limited per IP, and an IP is locked out for a while after repeated wrong codes.
+ *
+ * Wrong codes lock out the phone making the attempts and the code being tried, not the network:
+ * farmers on one mobile network often share an IP. A much looser per-IP count of wrong codes stays
+ * as a backstop against someone registering many phones to keep guessing.
  */
-export async function recoverDevice(ip: string, code: string) {
+export async function recoverDevice(ip: string, callerDeviceId: string, code: string) {
   const store = getStore();
   const lockWindow = env.limits.recoverLockoutMinutes() * 60;
-  const failKey = `recover_fail:${ip}`;
-  if ((await store.peek(failKey, lockWindow)) >= env.limits.recoverFailuresBeforeLockout()) {
-    throw new HttpError(429, "Too many wrong codes. Try again later.", "locked_out");
-  }
-  await limitByIp(ip, "recover", env.limits.recoverPerIpPerHour());
-
   const normalized = normalizeCode(code);
   const { lookup, hash } = await digest(normalized ?? `invalid:${code}`);
+
+  const counters: [key: string, max: number][] = [
+    [`recover_fail:device:${callerDeviceId}`, env.limits.recoverFailuresPerDevice()],
+    [`recover_fail:code:${lookup}`, env.limits.recoverFailuresPerCode()],
+    [`recover_fail:ip:${ip}`, env.limits.recoverFailuresPerIp()],
+  ];
+  for (const [key, max] of counters) {
+    if ((await store.peek(key, lockWindow)) >= max) {
+      throw new HttpError(429, "Too many wrong codes. Try again later.", "locked_out");
+    }
+  }
+
   const found = normalized ? await store.findDeviceByRecovery(lookup) : null;
   if (!found || !safeEqual(found.recoveryHash, hash)) {
-    await store.bump(failKey, lockWindow);
+    await Promise.all(counters.map(([key]) => store.bump(key, lockWindow)));
     throw new HttpError(404, "That code didn't work", "bad_code");
   }
   return { deviceId: found.id, token: await issueToken(found.id) };

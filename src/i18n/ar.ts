@@ -86,8 +86,9 @@ export const ar: Strings = {
   // ---- added for the backend (provided wording) ----
   recoveryCode: "رمز الاسترجاع", recoverySub: "احتفظ بهذا الرمز. يعيد فحوصاتك على هاتف جديد.", copy: "نسخ", copied: "تم النسخ",
   restoreTitle: "استرجاع فحوصاتي", restorePrompt: "أدخل رمز الاسترجاع", restoreBtn: "استرجاع", restored: "تم استرجاع الفحوصات", restoreBad: "هذا الرمز غير صحيح. تحقق منه وحاول مرة أخرى.",
-  onCrop: "على {crop}.", sureVery: "متأكد جداً", unrecognized: "لم نتعرف على هذه الصورة. جرّب صورة أخرى لورقة واحدة.",
+  onCrop: "على {crop}.", sureVery: "متأكد جداً.", unrecognized: "لم نتعرف على هذه الصورة. جرّب صورة أخرى لورقة واحدة.",
   errOffline: "لا يوجد اتصال بالإنترنت. اتصل وحاول مرة أخرى.", errServer: "حدث خطأ من جهتنا. حاول مرة أخرى بعد قليل.", tryAgain: "حاول مرة أخرى",
+  errLimit: "استخدمت فحوصات اليوم. حاول مرة أخرى غداً.", errLocked: "محاولات خاطئة كثيرة. حاول مرة أخرى بعد ساعة.",
 
   // ---- slot templates cut from the design's own sentences ----
   sureNot: "غير متأكد بعد.", sureFairly: "متأكد إلى حد ما.", replacesX: "هذا يحل محل النتيجة الأولى، {x}.", agreeN: "{a} من {b} خبراء متفقون",

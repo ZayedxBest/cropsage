@@ -3,6 +3,6 @@ import type { ApiErrorKind } from "./api";
 
 /** The message a screen shows for a failed request. */
 export function errorText(kind: ApiErrorKind, t: (k: StringKey) => string) {
-  // There is no wording yet for "daily limit reached" or "too many codes"; they use the general message.
-  return kind === "offline" ? t("errOffline") : kind === "bad_code" ? t("restoreBad") : t("errServer");
+  const key: Record<ApiErrorKind, StringKey> = { offline: "errOffline", bad_code: "restoreBad", limit: "errLimit", locked: "errLocked", server: "errServer" };
+  return t(key[kind]);
 }

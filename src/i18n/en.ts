@@ -84,8 +84,9 @@ export const en = {
   // ---- added for the backend (provided wording) ----
   recoveryCode: "Recovery code", recoverySub: "Keep this code. It brings back your checks on a new phone.", copy: "Copy", copied: "Copied",
   restoreTitle: "Restore my checks", restorePrompt: "Enter your recovery code", restoreBtn: "Restore", restored: "Checks restored", restoreBad: "That code didn’t work. Check it and try again.",
-  onCrop: "On {crop}.", sureVery: "Very sure", unrecognized: "We couldn’t recognize this. Try another photo of one leaf.",
+  onCrop: "On {crop}.", sureVery: "Very sure.", unrecognized: "We couldn’t recognize this. Try another photo of one leaf.",
   errOffline: "No internet connection. Connect and try again.", errServer: "Something went wrong on our side. Try again in a moment.", tryAgain: "Try again",
+  errLimit: "You’ve used today’s checks. Try again tomorrow.", errLocked: "Too many wrong codes. Try again in an hour.",
 
   // ---- slot templates cut from the design's own sentences ----
   sureNot: "Not sure yet.", sureFairly: "Fairly sure.", replacesX: "This replaces the first answer, {x}.", agreeN: "{a} of {b} experts agree",

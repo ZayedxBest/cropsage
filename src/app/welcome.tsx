@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -127,6 +127,18 @@ export default function Welcome() {
           ]}
         />
         <Btn variant="frond" label={t("getStarted")} fontSize={20} onPress={getStarted} style={{ marginTop: 8 }} />
+        {/* Not in the design: added on request, for a farmer opening the app on a new phone. */}
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => {
+            buzz(6);
+            router.push(route("/restore"));
+          }}
+          hitSlop={10}
+          style={styles.restore}
+        >
+          <Text style={[styles.restoreText, center(rtl), { color: c.frondText, fontSize: 15 * z }]}>{t("restoreTitle")}</Text>
+        </Pressable>
         <Text style={[styles.fine, center(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("fineAI")}</Text>
       </Animated.View>
     </ScrollView>
@@ -157,5 +169,7 @@ const styles = StyleSheet.create({
   pointText: { flex: 1, fontFamily: body[500] },
   bottom: { marginTop: "auto", paddingTop: 26, gap: 10 },
   langLab: { fontFamily: body[600], marginHorizontal: 4 },
+  restore: { alignSelf: "center", paddingVertical: 4, paddingHorizontal: 8 },
+  restoreText: { fontFamily: body[700], textDecorationLine: "underline" },
   fine: { fontFamily: body[400], marginTop: 4 },
 });

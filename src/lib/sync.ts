@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 
 import { useChecks, type Check } from "@/state/checks";
+import { useOnboarded } from "@/state/onboarded";
 import { useProfile, type Profile } from "@/state/profile";
 import { clearRemoteChecks, pullAll, pushCheck, pushProfile, recover, type RemoteCheck } from "./api";
 import { deleteKeptPhotos, keepPhoto, readKeptPhoto } from "./photo";
@@ -91,5 +92,7 @@ export async function restoreWithCode(code: string) {
     const { updatedAt: _u, ...data } = remote.profile;
     useProfile.getState().update(data as Partial<Profile>);
   }
+  // The farmer set the app up on their old phone; restoring from Welcome skips the tutorial.
+  useOnboarded.getState().setOnboarded(true);
 }
 

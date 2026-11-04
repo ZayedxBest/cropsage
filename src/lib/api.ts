@@ -70,7 +70,7 @@ async function raw(path: string, init: RequestInit & { auth?: string }, useStrea
   }
   if (res.ok) return res;
   const body = (await res.json().catch(() => ({}))) as { code?: string };
-  if (res.status === 429) throw new ApiError(body.code === "locked_out" ? "locked" : "limit");
+  if (res.status === 429) throw new ApiError(body.code === "locked_out" ? "locked" : body.code === "daily_limit" ? "limit" : "server");
   if (body.code === "bad_code") throw new ApiError("bad_code");
   if (res.status === 401) throw new AuthError();
   throw new ApiError("server");
@@ -146,9 +146,12 @@ export async function clearRemoteChecks() {
   await call("/api/checks", { method: "DELETE" });
 }
 
-/** Sign this phone in to the farm that owns `code`. Replaces this phone's token and stored code. */
+/**
+ * Sign this phone in to the farm that owns `code`. Replaces this phone's token and stored code.
+ * Sent with this phone's own token, so the server counts wrong codes per phone.
+ */
 export async function recover(code: string) {
-  const res = await raw("/api/recover", { method: "POST", body: JSON.stringify({ code }) });
+  const res = await call("/api/recover", { method: "POST", body: JSON.stringify({ code }) });
   const body = (await res.json()) as { token: string };
   await SecureStore.setItemAsync(TOKEN, body.token);
   const plain = code.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^CROP/, "");

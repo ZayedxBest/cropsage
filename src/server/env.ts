@@ -58,8 +58,10 @@ export const env = {
     debatePerDay: () => Number(process.env.LIMIT_DEBATE_PER_DAY) || 10,
     weedsPerDay: () => Number(process.env.LIMIT_WEEDS_PER_DAY) || 40,
     registerPerIpPerHour: () => Number(process.env.LIMIT_REGISTER_PER_IP_HOUR) || 10,
-    recoverPerIpPerHour: () => Number(process.env.LIMIT_RECOVER_PER_IP_HOUR) || 20,
-    recoverFailuresBeforeLockout: () => Number(process.env.RECOVER_FAILURES_BEFORE_LOCKOUT) || 5,
+    /** Wrong recovery codes before a lockout: per phone, per code tried, and a looser per-IP backstop. */
+    recoverFailuresPerDevice: () => Number(process.env.RECOVER_FAILURES_PER_DEVICE) || 5,
+    recoverFailuresPerCode: () => Number(process.env.RECOVER_FAILURES_PER_CODE) || 5,
+    recoverFailuresPerIp: () => Number(process.env.RECOVER_FAILURES_PER_IP) || 50,
     recoverLockoutMinutes: () => Number(process.env.RECOVER_LOCKOUT_MINUTES) || 60,
   },
 };
