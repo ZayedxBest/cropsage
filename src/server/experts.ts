@@ -39,13 +39,13 @@ export const EXPERTS: Record<ExpertId, Expert> = {
 export function baseSystem(lang: Lang) {
   const language =
     lang === "ar"
-      ? "Write the message fields in clear Modern Standard Arabic that a farmer with little schooling can follow."
-      : "Write the message fields in plain English that a farmer with little schooling can follow.";
+      ? "Write every text field (message, decision, steps) as full sentences in clear Modern Standard Arabic that a farmer with little schooling can follow."
+      : "Write every text field (message, decision, steps) as full sentences in plain English that a farmer with little schooling can follow.";
   return [
     "You help small-scale farmers in the Gulf region check their crops from one phone photo.",
     "Answer with one disease id from the allowed list in the schema. Pick the closest one; if the leaf looks healthy, pick the healthy id for that crop.",
     language,
-    "Keep sentences short. No jargon, no Latin names, no markdown.",
+    "Keep sentences short. No jargon, no Latin names, no markdown. Never write a disease id in a text field; say the disease in words.",
     "Never give pesticide names, doses or mixing instructions. When spraying might help, tell the farmer to ask their agronomist or local extension office first.",
   ].join("\n");
 }

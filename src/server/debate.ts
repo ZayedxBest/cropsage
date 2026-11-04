@@ -11,11 +11,24 @@ import type { Trace } from "./trace";
 
 const DiseaseEnum = z.enum(DISEASE_IDS);
 
-/** One expert's answer in round 1. The disease must come from the catalog (guided JSON enforces the enum). */
+/** Text the farmer reads. A bare id like "tomato_early_blight" is rejected, and the model is asked again. */
+const farmerText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((s) => /\s/.test(s.trim()) && !/^[a-z0-9_]+$/.test(s.trim()), "must be a sentence, not an id");
+
+/*
+ * Field order matters with guided JSON: free text goes last. When a required field still follows the
+ * text, models that feel finished after writing it can't close the object, and many backends then let
+ * them pad with whitespace until max_tokens. Measured on OpenRouter: with text last, no runaways.
+ */
+
+/** One expert's answer. The disease must come from the catalog (guided JSON enforces the enum). */
 const OpinionSchema = z.object({
   diseaseId: DiseaseEnum.describe("The disease id you think fits best."),
-  message: z.string().max(600).describe("Two or three short sentences explaining what you see and why."),
   sureness: z.enum(SURENESS),
+  message: farmerText(600).describe("Two or three short sentences explaining what you see and why."),
 });
 type ModelOpinion = z.infer<typeof OpinionSchema>;
 
@@ -23,9 +36,13 @@ type ModelOpinion = z.infer<typeof OpinionSchema>;
 const VerdictSchema = z.object({
   diseaseId: DiseaseEnum.describe("The final disease id."),
   sureness: z.enum(SURENESS),
-  score: z.number().min(0).max(10).describe("How strongly the experts' reasons support the final answer, 0 to 10, one decimal."),
-  decision: z.string().max(600).describe("Two or three short sentences: the final answer and the signs that decided it."),
-  steps: z.array(z.string().max(200)).length(3).describe("Exactly three short, safe things the farmer should do now."),
+  score: z
+    .number()
+    .min(0)
+    .max(10)
+    .describe("How strongly the experts' reasons support the final answer, on a scale from 0 to 10 (not 0 to 1), one decimal. For example 8.4."),
+  steps: z.array(farmerText(200)).length(3).describe("Exactly three short, safe things the farmer should do now."),
+  decision: farmerText(600).describe("Two or three short sentences for the farmer: the final answer in words and the signs that decided it."),
 });
 
 export type Opinion = ModelOpinion & { round: 1 | 2; changed: boolean };
@@ -113,8 +130,13 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
           name: "verdict",
           schema: VerdictSchema,
           image,
-          system: `${baseSystem(lang)}\n\nYou are the judge. You do not vote. You read the experts' final answers and make one decision the farmer can act on.`,
-          prompt: [describeFirst(first), "The experts' answers after talking it over:", finals, "Decide the final answer, explain the deciding signs, and give three safe steps for today."].join("\n"),
+          system: `${baseSystem(lang)}\n\nYou are the judge. You do not vote. You read the experts' final answers and make one decision the farmer can act on. Weigh their reasons and the photo; go against most of the experts only when the photo clearly shows they are wrong.`,
+          prompt: [
+            describeFirst(first),
+            "The experts' answers after talking it over:",
+            finals,
+            "Decide the final answer. Score from 0 to 10 how strongly the experts' reasons support it (10 = every expert agrees for clear reasons). Explain the deciding signs in words, and give three safe steps for today.",
+          ].join("\n"),
         }, trace);
     const agree = [...round2.values()].filter((o) => o.diseaseId === v.diseaseId).length;
     yield {

@@ -3,7 +3,8 @@ import { z } from "zod/v4";
 import { DISEASE_IDS } from "@/i18n/catalog";
 import { meter, requireDevice } from "@/server/auth";
 import { debate } from "@/server/debate";
-import { handle, ImageInput, LangInput, readJson } from "@/server/http";
+import { findDebateJob, startDebateJob, streamDebateJob } from "@/server/debateJobs";
+import { handle, HttpError, ImageInput, LangInput, readJson } from "@/server/http";
 import { cleanImage } from "@/server/image";
 
 const First = z.union([
@@ -18,9 +19,11 @@ const First = z.union([
 ]);
 const Body = z.object({ image: ImageInput, lang: LangInput, first: First });
 
+const NDJSON = { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" };
+
 /**
- * POST /api/debate: the three-expert second opinion and the judge's decision.
- * Streams newline-delimited JSON events as each one is ready.
+ * POST /api/debate: start the three-expert second opinion and the judge's decision.
+ * Streams newline-delimited JSON events as each one is ready, starting with the debate's id.
  */
 export const POST = handle(async (request, trace) => {
   const deviceId = await requireDevice(request);
@@ -28,26 +31,25 @@ export const POST = handle(async (request, trace) => {
   const image = cleanImage(body.image);
   await meter(deviceId, "debate");
 
-  const encoder = new TextEncoder();
-  // The log line is written when the debate ends, with how it ended as its status.
+  // The log line is written when the debate ends (not when this stream does), with how it ended.
   const done = trace.defer();
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let outcome = "200";
-      try {
-        for await (const event of debate(image, body.lang, body.first, trace)) {
-          if (event.type === "error") outcome = `200 error:${event.code}`;
-          controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
-        }
-      } catch (e) {
-        console.error(e);
-        outcome = "200 error:experts";
-        controller.enqueue(encoder.encode(JSON.stringify({ type: "error", code: "experts" }) + "\n"));
-      } finally {
-        controller.close();
-        done(outcome);
-      }
-    },
-  });
-  return new Response(stream, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" } });
+  const job = startDebateJob(deviceId, debate(image, body.lang, body.first, trace), (outcome) => done(outcome === "ok" ? 200 : `200 ${outcome}`));
+  return new Response(streamDebateJob(job, 0), { headers: NDJSON });
+});
+
+/**
+ * GET /api/debate?id=…&after=n: reconnect to a running or finished debate after the stream dropped.
+ * Replays the events after the first n, then follows live. Not metered: nothing runs again.
+ */
+export const GET = handle(async (request, trace) => {
+  const deviceId = await requireDevice(request);
+  const params = new URL(request.url).searchParams;
+  const job = findDebateJob(params.get("id") ?? "", deviceId);
+  if (!job) throw new HttpError(404, "That debate is no longer available", "debate_gone");
+  const after = Math.max(0, Number(params.get("after")) || 0);
+  const done = trace.defer();
+  return new Response(
+    streamDebateJob(job, after, () => done(`200 resumed after ${after}`)),
+    { headers: NDJSON },
+  );
 });

@@ -20,30 +20,57 @@ export class ModelError extends Error {
   constructor(
     message: string,
     readonly service: string,
+    /** Worth one more try, on another provider when hosted: the answer ran away or was cut off. */
+    readonly retryable = false,
+    /** The OpenRouter provider that served the failed attempt, if known. */
+    readonly provider?: string,
   ) {
     super(message);
   }
 }
 
-type ChatCompletion = { model?: string; choices?: { message?: { content?: string | null }; finish_reason?: string }[] };
+/**
+ * Some guided-JSON backends let a model pad its answer with whitespace forever (JSON allows any amount
+ * between tokens) until it hits max_tokens. Putting free text last in each schema (see debate.ts) stops
+ * it in practice; this catches it early anyway. Real answers never contain this much whitespace in a row.
+ */
+const RUNAWAY_WHITESPACE = /\s{80}$/;
+
+type Chunk = {
+  model?: string;
+  provider?: string;
+  error?: { message?: string; code?: number };
+  choices?: { delta?: { content?: string | null }; finish_reason?: string | null }[];
+};
 
 /**
  * The one model adapter: a vision chat completion against an OpenAI-compatible API (our vLLM servers,
  * or OpenRouter in hosted test mode), with guided JSON (`response_format: json_schema`) so the answer
- * always follows the schema.
+ * always follows the schema. A runaway or cut-off answer is tried once more, on another provider when hosted.
  */
 export async function askVision<T>(endpoint: ModelEndpoint, service: string, req: VisionRequest<T>, trace?: Trace): Promise<T> {
-  try {
-    const { value, model } = await request(endpoint, service, req);
-    trace?.used(service, model);
-    return value;
-  } catch (e) {
-    trace?.used(service, `${endpoint.model} failed`);
-    throw e;
+  const avoid: string[] = [];
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { value, model, provider } = await request(endpoint, service, req, avoid);
+      trace?.used(service, provider ? `${model}@${provider}` : model);
+      return value;
+    } catch (e) {
+      const err = e instanceof ModelError ? e : new ModelError(`${service}: ${String(e)}`, service);
+      trace?.used(service, `${endpoint.model}${err.provider ? `@${err.provider}` : ""} failed`);
+      if (!err.retryable || attempt >= 2) throw err;
+      console.warn(`${err.message}; trying again${err.provider ? ` without ${err.provider}` : ""}`);
+      if (err.provider) avoid.push(err.provider);
+    }
   }
 }
 
-async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionRequest<T>): Promise<{ value: T; model: string }> {
+/** OpenRouter's provider names ("DeepInfra") as the slugs its routing options take ("deepinfra"). */
+const slug = (provider: string) => provider.toLowerCase().replace(/[^a-z0-9-]/g, "");
+
+async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionRequest<T>, avoid: string[]): Promise<{ value: T; model: string; provider?: string }> {
+  const abort = new AbortController();
+  const timeout = AbortSignal.timeout(env.modelTimeoutMs());
   let res: Response;
   try {
     res = await fetch(`${endpoint.baseUrl}/chat/completions`, {
@@ -58,10 +85,12 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
         temperature: 0.2,
         // Hosted reasoning models count their thinking against max_tokens, so they get more room.
         max_tokens: endpoint.hosted ? 6000 : 1500,
+        stream: true,
         ...(endpoint.hosted
           ? {
-              // Only route to OpenRouter providers that honour the JSON schema; keep thinking short and out of the answer.
-              provider: { require_parameters: true },
+              // Only route to OpenRouter providers that honour the JSON schema, minus one that just failed.
+              provider: { require_parameters: true, ...(avoid.length ? { ignore: avoid.map(slug) } : null) },
+              // Keep thinking short and out of the answer.
               reasoning: { effort: "low", exclude: true },
             }
           : null),
@@ -77,10 +106,10 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
         ],
         response_format: { type: "json_schema", json_schema: { name: req.name, strict: true, schema: jsonSchemaFor(req.schema) } },
       }),
-      signal: AbortSignal.timeout(env.modelTimeoutMs()),
+      signal: AbortSignal.any([abort.signal, timeout]),
     });
-  } catch (e) {
-    throw new ModelError(`${service}: ${e instanceof Error && e.name === "TimeoutError" ? "model timed out" : "model server unreachable"}`, service);
+  } catch {
+    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model server unreachable"}`, service);
   }
   if (!res.ok) {
     // The provider's own reason (no credits, no endpoint supports the schema…) goes to the server log only.
@@ -88,14 +117,59 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
     throw new ModelError(`${service}: model server returned ${res.status} ${reason}`, service);
   }
 
-  const body = (await res.json()) as ChatCompletion;
-  const choice = body.choices?.[0];
-  if (choice?.finish_reason === "length") throw new ModelError(`${service}: model answer was cut off`, service);
-  // Reasoning models may leave a think block in the content if vLLM's reasoning parser is off.
-  const text = (choice?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  // Server-sent events: "data: {chunk}" lines, ": comment" keep-alives, and "data: [DONE]".
+  let content = "";
+  let model = endpoint.model;
+  let provider: string | undefined;
+  let finish: string | null | undefined;
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
   try {
-    return { value: parseAs(req.schema, text), model: body.model || endpoint.model };
-  } catch {
-    throw new ModelError(`${service}: model answer didn't match the schema`, service);
+    read: for (;;) {
+      const { done, value } = await reader.read();
+      if (value) buffer += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        if (!line.startsWith("data:")) continue;
+        const data = line.slice(5).trim();
+        if (data === "[DONE]") break read;
+        const chunk = JSON.parse(data) as Chunk;
+        if (chunk.model) model = chunk.model;
+        if (chunk.provider) provider = chunk.provider;
+        if (chunk.error) {
+          throw new ModelError(`${service}: provider error ${chunk.error.code ?? ""} ${chunk.error.message ?? ""}`.trim(), service, true, provider);
+        }
+        const choice = chunk.choices?.[0];
+        content += choice?.delta?.content ?? "";
+        finish = choice?.finish_reason ?? finish;
+        if (RUNAWAY_WHITESPACE.test(content)) {
+          abort.abort();
+          throw new ModelError(`${service}: model answer ran away into whitespace`, service, true, provider);
+        }
+      }
+      if (done) break;
+    }
+  } catch (e) {
+    if (e instanceof ModelError) throw e;
+    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model stream broke off"}`, service, !timeout.aborted, provider);
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+
+  if (finish === "length") throw new ModelError(`${service}: model answer was cut off`, service, true, provider);
+  // Reasoning models may leave a think block in the content if vLLM's reasoning parser is off.
+  const text = content.replace(/<think>[\s\S]*?<\/think>/g, "");
+  try {
+    return { value: parseAs(req.schema, text), model, provider };
+  } catch (e) {
+    // Which field failed and why (paths and rule names only, never the answer text).
+    const why =
+      e && typeof e === "object" && "issues" in e && Array.isArray(e.issues)
+        ? (e.issues as { path: PropertyKey[]; message: string }[]).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")
+        : "not valid JSON";
+    throw new ModelError(`${service}: model answer didn't match the schema (${why.slice(0, 200)})`, service, true, provider);
   }
 }

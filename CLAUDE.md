@@ -30,6 +30,8 @@ CropSage is a React Native app built with Expo SDK 58, TypeScript and expo-route
 - `MOCK_AI=1` and `MOCK_STORAGE=1` run the whole app without a GPU server or Supabase. Keep both paths working. In development a small MOCK badge shows on screen whenever anything is mocked.
 - Every API request logs one line in the terminal (route, status, time, which models answered) through `handle()` in `src/server/http.ts`. Never log photos, tokens or codes.
 - `src/i18n/catalog.ts` is the list of known crops and diseases. Every model answer is validated against it before it reaches the app.
+- In every schema a model fills, free-text fields go last. With a required field after the text, models often loop on whitespace until they run out of tokens.
+- The debate runs on the server independently of the phone's connection (`src/server/debateJobs.ts`); the app reconnects with the debate id if the stream drops. Keep the keep-alive pings and the resume path working.
 - Never give a server secret an `EXPO_PUBLIC_` prefix. The only public variable is `EXPO_PUBLIC_API_URL`.
 
 ## Arabic and English

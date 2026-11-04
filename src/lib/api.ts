@@ -107,27 +107,67 @@ export async function findWeeds(image: string): Promise<{ weeds: Weed[] }> {
   return (await call("/api/weeds", { method: "POST", body: JSON.stringify({ image }) })).json();
 }
 
-/** The expert debate: calls `onEvent` for each line of the stream as it arrives. */
+type WireEvent = DebateEvent | { type: "start"; id: string } | { type: "ping" };
+
+const RESUME_TRIES = 6;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The expert debate: calls `onEvent` for each event as it arrives. The debate runs on the server on
+ * its own, so if the stream drops before the verdict (a tunnel, a network switch, an idle timeout)
+ * this reconnects with the debate's id and picks up where it left off, without running it again.
+ */
 export async function debate(image: string, lang: "en" | "ar", first: FirstAnswer, onEvent: (e: DebateEvent) => void) {
-  const res = await call("/api/debate", { method: "POST", body: JSON.stringify({ image, lang, first }) }, true);
-  const reader = res.body?.getReader();
-  if (!reader) throw new ApiError("server");
-  const decoder = new TextDecoder();
-  let buffer = "";
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (value) buffer += decoder.decode(value, { stream: true });
-      let nl: number;
-      while ((nl = buffer.indexOf("\n")) >= 0) {
-        const line = buffer.slice(0, nl).trim();
-        buffer = buffer.slice(nl + 1);
-        if (line) onEvent(JSON.parse(line) as DebateEvent);
+  let id: string | null = null;
+  let seen = 0;
+  let finished = false;
+
+  /** Read one stream until it ends or breaks. Throws only for a broken connection. */
+  const follow = async (res: Response) => {
+    const reader = res.body?.getReader();
+    if (!reader) throw new ApiError("server");
+    const decoder = new TextDecoder();
+    let buffer = "";
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (value) buffer += decoder.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) >= 0) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          const e = JSON.parse(line) as WireEvent;
+          if (e.type === "start") id = e.id;
+          else if (e.type !== "ping") {
+            seen++;
+            if (e.type === "verdict" || e.type === "error") finished = true;
+            onEvent(e);
+          }
+        }
+        if (done) break;
       }
-      if (done) break;
+    } catch {
+      throw new ApiError("offline");
     }
+  };
+
+  try {
+    await follow(await call("/api/debate", { method: "POST", body: JSON.stringify({ image, lang, first }) }, true));
   } catch (e) {
-    throw e instanceof ApiError ? e : new ApiError("offline");
+    // Before the server sent the debate's id there is nothing to reconnect to.
+    if (!id || (e instanceof ApiError && e.kind !== "offline")) throw e;
+  }
+  for (let attempt = 1; !finished; attempt++) {
+    if (!id) throw new ApiError("server");
+    if (attempt > RESUME_TRIES) throw new ApiError("offline");
+    await wait(Math.min(1000 * attempt, 4000));
+    try {
+      await follow(await call(`/api/debate?id=${encodeURIComponent(id)}&after=${seen}`, {}, true));
+    } catch (e) {
+      // Still offline: try again. Anything else (the debate expired, the server refused) is final.
+      if (!(e instanceof ApiError && e.kind === "offline")) throw e;
+    }
   }
 }
 
