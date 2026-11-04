@@ -3,6 +3,8 @@ import { fetch as streamingFetch } from "expo/fetch";
 import * as Secure from "expo-secure-store";
 import { Platform } from "react-native";
 
+import { useSession } from "@/state/session";
+
 import type { CheckResult, DebateEvent, FirstAnswer, Weed } from "./types";
 
 /**
@@ -67,6 +69,10 @@ async function raw(path: string, init: RequestInit & { auth?: string }, useStrea
       : await fetch(`${baseUrl()}${path}`, { ...rest, headers });
   } catch {
     throw new ApiError("offline");
+  }
+  if (__DEV__) {
+    const mock = res.headers.get("x-cropsage-mock");
+    if (mock !== useSession.getState().mock) useSession.setState({ mock });
   }
   if (res.ok) return res;
   const body = (await res.json().catch(() => ({}))) as { code?: string };

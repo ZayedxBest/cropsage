@@ -13,7 +13,10 @@ type Expert = {
   endpoint: () => ModelEndpoint;
 };
 
-/** Sprout: Qwen3.8-27B, Straw Hat: Gemma 4 31B, Leafy: Nemotron 3 Nano Omni 30B-A3B (served names in .env). */
+/**
+ * Sprout: Qwen3.8-27B, Straw Hat: Gemma 4 31B, Leafy: Nemotron 3 Nano Omni 30B-A3B (served names in .env).
+ * In hosted test mode Leafy runs Nemotron 3.5 Super VL instead (see OPENROUTER_MODELS in env.ts).
+ */
 export const EXPERTS: Record<ExpertId, Expert> = {
   sprout: {
     name: "Sprout",

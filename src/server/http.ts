@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 
-import { assertNoPublicSecrets, ConfigError } from "./env";
+import { assertNoPublicSecrets, ConfigError, env } from "./env";
+import { Trace } from "./trace";
 
 export class HttpError extends Error {
   constructor(
@@ -56,14 +57,23 @@ export function errorResponse(e: unknown): Response {
   return Response.json({ error: "Something went wrong" }, { status: 500 });
 }
 
-/** Wrap a route handler: refuse to run with leaked public secrets, and map errors to JSON responses. */
-export function handle(fn: (request: Request) => Promise<Response>) {
+/**
+ * Wrap a route handler: refuse to run with leaked public secrets, map errors to JSON responses,
+ * log one line per request, and tell the app which parts are mocked (for the dev MOCK badge).
+ */
+export function handle(fn: (request: Request, trace: Trace) => Promise<Response>) {
   return async (request: Request) => {
+    const trace = new Trace(`${request.method} ${new URL(request.url).pathname}`);
+    let res: Response;
     try {
       assertNoPublicSecrets();
-      return await fn(request);
+      res = await fn(request, trace);
     } catch (e) {
-      return errorResponse(e);
+      res = errorResponse(e);
     }
+    trace.finish(res.status);
+    const mocked = env.mockedParts();
+    if (mocked.length) res.headers.set("X-CropSage-Mock", mocked.join(","));
+    return res;
   };
 }

@@ -95,5 +95,5 @@ export const ar: Strings = {
   pullOutN: "اقلع {n} أعشاب ضارة", nWeeds: "{n} أعشاب ضارة في حقلك", diseaseOnCrop: "{disease} على {crop}", changedToX: "غيّر إجابته إلى {x}", r2NoteX: "الفحص الأول قال {x}. قرأوه وقرأوا أسباب بعضهم.",
 
   // ---- written for this step, need review ----
-  pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", noWeedsSub: "صف المحصول يبدو نظيفاً.",
+  pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", mockBadge: "MOCK", noWeedsSub: "صف المحصول يبدو نظيفاً.",
 };

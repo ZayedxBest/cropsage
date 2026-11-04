@@ -11,14 +11,41 @@ function need(name: string, v: string | undefined): string {
 
 const flag = (v: string | undefined) => v === "1" || v === "true";
 
-/** One self-hosted model behind vLLM's OpenAI-compatible API. */
-export type ModelEndpoint = { baseUrl: string; model: string; apiKey: string | undefined };
+/** One open-weight model behind an OpenAI-compatible API: our own vLLM server, or OpenRouter for testing. */
+export type ModelEndpoint = { baseUrl: string; model: string; apiKey: string | undefined; hosted: boolean };
 
-const endpoint = (prefix: string, url: string | undefined, model: string | undefined, key: string | undefined): ModelEndpoint => ({
-  baseUrl: need(`${prefix}_URL`, url).replace(/\/+$/, ""),
-  model: need(`${prefix}_MODEL`, model),
-  apiKey: key || undefined,
-});
+/**
+ * AI_PROVIDER=openrouter: hosted test mode, to see real answers before our GPU server exists.
+ * The same open-weight models, served by OpenRouter. Production runs on our own vLLM servers.
+ */
+const hosted = () => process.env.AI_PROVIDER === "openrouter";
+
+/** OpenRouter ids for our models. Leafy's Nemotron 3 Nano Omni is only offered there as a free endpoint
+ * without JSON-schema output, so testing uses Nemotron 3.5 Super VL, the closest open-weight vision model. */
+const OPENROUTER_MODELS = {
+  SPROUT: "qwen/qwen3.8-27b",
+  STRAW_HAT: "google/gemma-4-31b-it",
+  LEAFY: "nvidia/nemotron-3.5-super-vl",
+  JUDGE: "google/gemma-4-26b-a4b-it",
+} as const;
+
+type Vars = { url?: string; model?: string; key?: string; hostedModel?: string };
+
+/** Hosted mode uses OPENROUTER_<NAME>_MODEL (or the default above), never the vLLM served names. */
+const endpoint = (prefix: keyof typeof OPENROUTER_MODELS, { url, model, key, hostedModel }: Vars): ModelEndpoint =>
+  hosted()
+    ? {
+        baseUrl: (process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, ""),
+        model: hostedModel || OPENROUTER_MODELS[prefix],
+        apiKey: need("OPENROUTER_API_KEY", process.env.OPENROUTER_API_KEY),
+        hosted: true,
+      }
+    : {
+        baseUrl: need(`${prefix}_URL`, url).replace(/\/+$/, ""),
+        model: need(`${prefix}_MODEL`, model),
+        apiKey: key || undefined,
+        hosted: false,
+      };
 
 /** Refuse to run if a secret was given an EXPO_PUBLIC_ name (that would ship it inside the app). */
 export function assertNoPublicSecrets() {
@@ -31,6 +58,19 @@ export const env = {
   mockAi: () => flag(process.env.MOCK_AI),
   /** MOCK_STORAGE=1: keep devices, checks and photos in server memory instead of Supabase. Development only. */
   mockStorage: () => flag(process.env.MOCK_STORAGE),
+  /** AI_PROVIDER=openrouter: experts and judge on OpenRouter (testing only). */
+  hosted,
+  /** Our first-answer service isn't connected yet: in hosted test mode Sprout's model stands in (temporary). */
+  firstAnswerFromExpert: () => !flag(process.env.MOCK_AI) && hosted() && !process.env.BASE_MODEL_URL,
+  /** Weeds stay mocked until our detector is connected (MOCK_AI, or hosted mode without WEEDS_MODEL_URL). */
+  mockWeeds: () => flag(process.env.MOCK_AI) || (hosted() && !process.env.WEEDS_MODEL_URL),
+  /** What is mocked right now, sent to the app for the development MOCK badge. */
+  mockedParts: () =>
+    [
+      flag(process.env.MOCK_AI) && "ai",
+      !flag(process.env.MOCK_AI) && hosted() && !process.env.WEEDS_MODEL_URL && "weeds",
+      flag(process.env.MOCK_STORAGE) && "storage",
+    ].filter((p): p is string => !!p),
 
   /** The first-answer service (DINOv2 + DINOv3 + CLIP, prototype head on the catalog classes). */
   baseModelUrl: () => need("BASE_MODEL_URL", process.env.BASE_MODEL_URL).replace(/\/+$/, ""),
@@ -41,11 +81,15 @@ export const env = {
 
   /** The three voting experts and the non-voting judge, each served by vLLM. */
   experts: {
-    sprout: () => endpoint("SPROUT", process.env.SPROUT_URL, process.env.SPROUT_MODEL, process.env.SPROUT_KEY),
-    hat: () => endpoint("STRAW_HAT", process.env.STRAW_HAT_URL, process.env.STRAW_HAT_MODEL, process.env.STRAW_HAT_KEY),
-    leaf: () => endpoint("LEAFY", process.env.LEAFY_URL, process.env.LEAFY_MODEL, process.env.LEAFY_KEY),
+    sprout: () =>
+      endpoint("SPROUT", { url: process.env.SPROUT_URL, model: process.env.SPROUT_MODEL, key: process.env.SPROUT_KEY, hostedModel: process.env.OPENROUTER_SPROUT_MODEL }),
+    hat: () =>
+      endpoint("STRAW_HAT", { url: process.env.STRAW_HAT_URL, model: process.env.STRAW_HAT_MODEL, key: process.env.STRAW_HAT_KEY, hostedModel: process.env.OPENROUTER_STRAW_HAT_MODEL }),
+    leaf: () =>
+      endpoint("LEAFY", { url: process.env.LEAFY_URL, model: process.env.LEAFY_MODEL, key: process.env.LEAFY_KEY, hostedModel: process.env.OPENROUTER_LEAFY_MODEL }),
   },
-  judge: () => endpoint("JUDGE", process.env.JUDGE_URL, process.env.JUDGE_MODEL, process.env.JUDGE_KEY),
+  judge: () =>
+    endpoint("JUDGE", { url: process.env.JUDGE_URL, model: process.env.JUDGE_MODEL, key: process.env.JUDGE_KEY, hostedModel: process.env.OPENROUTER_JUDGE_MODEL }),
   modelTimeoutMs: () => Number(process.env.MODEL_TIMEOUT_MS) || 90_000,
 
   supabaseUrl: () => need("SUPABASE_URL", process.env.SUPABASE_URL),

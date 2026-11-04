@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 
 import { Iris } from "@/components/Iris";
+import { MockBadge } from "@/components/MockBadge";
 import { Toast } from "@/components/ui/Toast";
 import { startSync } from "@/lib/sync";
 import { useChecks } from "@/state/checks";
@@ -42,6 +43,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false, animation: "none", contentStyle: { backgroundColor: c.paper } }} />
       <Iris />
       <Toast />
+      <MockBadge />
     </View>
   );
 }

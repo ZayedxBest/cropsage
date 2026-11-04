@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { env } from "./env";
 import type { CleanImage } from "./image";
 import { ModelError } from "./llm";
+import type { Trace } from "./trace";
 
 /**
  * Our own weed detection model, running as its own HTTP service.
@@ -25,8 +26,10 @@ const MIN_SCORE = 0.35;
 const MAX_WEEDS = 12;
 const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
 
-export async function findWeeds(image: CleanImage): Promise<WeedScan> {
-  const reply = env.mockAi() ? await mockDetect() : await detect(image);
+export async function findWeeds(image: CleanImage, trace?: Trace): Promise<WeedScan> {
+  // Mocked until our detector is connected, also in hosted test mode (never a VLM for weeds).
+  trace?.used("weeds", env.mockWeeds() ? "mock" : "weeds-model");
+  const reply = env.mockWeeds() ? await mockDetect() : await detect(image);
   const weeds = reply.detections
     .filter((d) => d.score >= MIN_SCORE)
     .sort((a, b) => b.score - a.score)

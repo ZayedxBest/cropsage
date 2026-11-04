@@ -7,6 +7,7 @@ import { env } from "./env";
 import { baseSystem, EXPERT_IDS, EXPERTS, type ExpertId, type Lang } from "./experts";
 import type { CleanImage } from "./image";
 import { askVision } from "./llm";
+import type { Trace } from "./trace";
 
 const DiseaseEnum = z.enum(DISEASE_IDS);
 
@@ -47,12 +48,13 @@ const describeFirst = (first: FirstAnswer) =>
  * Round 1: the three experts look on their own. Round 2: each reads the others' reasons and answers again.
  * Then the non-voting judge decides. Each result is yielded as soon as it is ready.
  */
-export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer): AsyncGenerator<DebateEvent> {
+export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer, trace?: Trace): AsyncGenerator<DebateEvent> {
   const mock = env.mockAi();
-  const askExpert = (id: ExpertId, round: 1 | 2, prompt: string) =>
-    mock
-      ? mockOpinion(id, round, lang)
-      : askVision(EXPERTS[id].endpoint(), id, { name: "opinion", schema: OpinionSchema, image, system: persona(id, lang), prompt });
+  const askExpert = (id: ExpertId, round: 1 | 2, prompt: string) => {
+    if (!mock) return askVision(EXPERTS[id].endpoint(), id, { name: "opinion", schema: OpinionSchema, image, system: persona(id, lang), prompt }, trace);
+    trace?.used(id, "mock");
+    return mockOpinion(id, round, lang);
+  };
 
   const round1 = new Map<ExpertId, ModelOpinion>();
   for await (const r of settle(
@@ -104,6 +106,7 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer)
 
   try {
     const finals = [...round2].map(([id, o]) => `${EXPERTS[id].name}: ${o.diseaseId} (${o.sureness}). ${o.message}`).join("\n");
+    if (mock) trace?.used("judge", "mock");
     const v = mock
       ? await mockVerdict(lang)
       : await askVision(env.judge(), "judge", {
@@ -112,7 +115,7 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer)
           image,
           system: `${baseSystem(lang)}\n\nYou are the judge. You do not vote. You read the experts' final answers and make one decision the farmer can act on.`,
           prompt: [describeFirst(first), "The experts' answers after talking it over:", finals, "Decide the final answer, explain the deciding signs, and give three safe steps for today."].join("\n"),
-        });
+        }, trace);
     const agree = [...round2.values()].filter((o) => o.diseaseId === v.diseaseId).length;
     yield {
       type: "verdict",

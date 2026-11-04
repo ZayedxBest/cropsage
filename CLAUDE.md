@@ -24,8 +24,11 @@ CropSage is a React Native app built with Expo SDK 58, TypeScript and expo-route
 
 ## Backend
 
-- Models are self-hosted: the base model and weed detector are our own HTTP services; the experts and judge run on vLLM (OpenAI-compatible API, guided JSON). Endpoints and served model names live in `.env` (see `.env.example`). Don't add closed-model APIs.
-- `MOCK_AI=1` and `MOCK_STORAGE=1` run the whole app without a GPU server or Supabase. Keep both paths working.
+- Only open-weight models. Hosted providers like OpenRouter are allowed for testing; production runs on our own vLLM servers.
+- The base model and weed detector are our own HTTP services; the experts and judge run on vLLM (OpenAI-compatible API, guided JSON), or on OpenRouter with `AI_PROVIDER=openrouter` for testing. Endpoints and model names live in `.env` (see `.env.example`).
+- Until the base model is trained, hosted test mode takes the first answer from Sprout's model. That code is marked TEMPORARY in `src/server/basemodel.ts`. Weeds stay mocked until our detector is connected; never use a VLM for weeds.
+- `MOCK_AI=1` and `MOCK_STORAGE=1` run the whole app without a GPU server or Supabase. Keep both paths working. In development a small MOCK badge shows on screen whenever anything is mocked.
+- Every API request logs one line in the terminal (route, status, time, which models answered) through `handle()` in `src/server/http.ts`. Never log photos, tokens or codes.
 - `src/i18n/catalog.ts` is the list of known crops and diseases. Every model answer is validated against it before it reaches the app.
 - Never give a server secret an `EXPO_PUBLIC_` prefix. The only public variable is `EXPO_PUBLIC_API_URL`.
 

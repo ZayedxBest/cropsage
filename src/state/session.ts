@@ -22,6 +22,8 @@ type SessionStore = {
   splashShown: boolean;
   /** My checks filter (`S.hFilter`). */
   hFilter: "all" | "leaf" | "field";
+  /** What the server says is mocked ("ai,storage"…), for the development MOCK badge; null when nothing is. */
+  mock: string | null;
   setHomeMode: (m: HomeMode) => void;
   setPending: (p: Pending) => void;
   setMode: (m: HomeMode) => void;
@@ -42,6 +44,7 @@ export const useSession = create<SessionStore>()((set) => ({
   toast: null,
   splashShown: false,
   hFilter: "all",
+  mock: null,
   setHomeMode: (homeMode) => set({ homeMode }),
   setPending: (pending) => set({ pending }),
   setMode: (mode) => set({ mode }),

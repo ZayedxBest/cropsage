@@ -94,6 +94,8 @@ export const en = {
 
   // ---- written for this step, need review ----
   pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",
+  // Development only (not in the design): shown when the server runs in mock mode.
+  mockBadge: "MOCK",
 };
 
 export type StringKey = keyof typeof en;
