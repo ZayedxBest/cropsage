@@ -12,7 +12,14 @@ function need(name: string, v: string | undefined): string {
 const flag = (v: string | undefined) => v === "1" || v === "true";
 
 /** One open-weight model behind an OpenAI-compatible API: our own vLLM server, or OpenRouter for testing. */
-export type ModelEndpoint = { baseUrl: string; model: string; apiKey: string | undefined; hosted: boolean };
+export type ModelEndpoint = {
+  baseUrl: string;
+  model: string;
+  apiKey: string | undefined;
+  hosted: boolean;
+  /** Hosted only: let the model think briefly before answering. */
+  reasoning: boolean;
+};
 
 /**
  * AI_PROVIDER=openrouter: hosted test mode, to see real answers before our GPU server exists.
@@ -20,13 +27,20 @@ export type ModelEndpoint = { baseUrl: string; model: string; apiKey: string | u
  */
 const hosted = () => process.env.AI_PROVIDER === "openrouter";
 
-/** OpenRouter ids for our models. Leafy's Nemotron 3 Nano Omni is only offered there as a free endpoint
- * without JSON-schema output, so testing uses Nemotron 3.5 Super VL, the closest open-weight vision model. */
+/**
+ * OpenRouter ids for our models, and whether each thinks first (measured November 2026, fastest providers):
+ * - Sprout and Straw Hat think: about the same speed, and Qwen is more accurate with it.
+ * - Leafy doesn't: Nemotron was no more accurate thinking, and its thinking sometimes never ended.
+ * - The judge doesn't: Gemma 4 26B thinking ran to the token limit every time without answering;
+ *   without it, it answers in about 5 s with sensible scores.
+ * Leafy's Nemotron 3 Nano Omni is only offered there as a free endpoint without JSON-schema output,
+ * so testing uses Nemotron 3.5 Super VL, the closest open-weight vision model.
+ */
 const OPENROUTER_MODELS = {
-  SPROUT: "qwen/qwen3.8-27b",
-  STRAW_HAT: "google/gemma-4-31b-it",
-  LEAFY: "nvidia/nemotron-3.5-super-vl",
-  JUDGE: "google/gemma-4-26b-a4b-it",
+  SPROUT: { model: "qwen/qwen3.8-27b", reasoning: true },
+  STRAW_HAT: { model: "google/gemma-4-31b-it", reasoning: true },
+  LEAFY: { model: "nvidia/nemotron-3.5-super-vl", reasoning: false },
+  JUDGE: { model: "google/gemma-4-26b-a4b-it", reasoning: false },
 } as const;
 
 type Vars = { url?: string; model?: string; key?: string; hostedModel?: string };
@@ -36,15 +50,17 @@ const endpoint = (prefix: keyof typeof OPENROUTER_MODELS, { url, model, key, hos
   hosted()
     ? {
         baseUrl: (process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, ""),
-        model: hostedModel || OPENROUTER_MODELS[prefix],
+        model: hostedModel || OPENROUTER_MODELS[prefix].model,
         apiKey: need("OPENROUTER_API_KEY", process.env.OPENROUTER_API_KEY),
         hosted: true,
+        reasoning: OPENROUTER_MODELS[prefix].reasoning,
       }
     : {
         baseUrl: need(`${prefix}_URL`, url).replace(/\/+$/, ""),
         model: need(`${prefix}_MODEL`, model),
         apiKey: key || undefined,
         hosted: false,
+        reasoning: false,
       };
 
 /** Refuse to run if a secret was given an EXPO_PUBLIC_ name (that would ship it inside the app). */
@@ -90,7 +106,8 @@ export const env = {
   },
   judge: () =>
     endpoint("JUDGE", { url: process.env.JUDGE_URL, model: process.env.JUDGE_MODEL, key: process.env.JUDGE_KEY, hostedModel: process.env.OPENROUTER_JUDGE_MODEL }),
-  modelTimeoutMs: () => Number(process.env.MODEL_TIMEOUT_MS) || 90_000,
+  /** One model attempt. Hosted attempts are short: a slow provider is dropped and the call retried elsewhere. */
+  modelTimeoutMs: () => Number(process.env.MODEL_TIMEOUT_MS) || (hosted() ? 30_000 : 90_000),
 
   supabaseUrl: () => need("SUPABASE_URL", process.env.SUPABASE_URL),
   supabaseServiceKey: () => need("SUPABASE_SERVICE_ROLE_KEY", process.env.SUPABASE_SERVICE_ROLE_KEY),

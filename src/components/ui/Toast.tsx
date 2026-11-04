@@ -52,6 +52,8 @@ export function Toast() {
           transitionProperty: ["opacity", "transform"],
           transitionDuration: [180 * m, 240 * m],
           transitionTimingFunction: ["ease-out", css.ease],
+          // `.toast` background: var(--k-ink), under the gradient (which animated views can drop).
+          backgroundColor: c.kInk,
           experimental_backgroundImage: `linear-gradient(180deg, #3A2B1F, ${c.kInk})`,
         },
       ]}

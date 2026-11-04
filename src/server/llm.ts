@@ -83,15 +83,16 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
       body: JSON.stringify({
         model: endpoint.model,
         temperature: 0.2,
-        // Hosted reasoning models count their thinking against max_tokens, so they get more room.
-        max_tokens: endpoint.hosted ? 6000 : 1500,
+        // Thinking counts against max_tokens, so thinking models get more room (they use about 600).
+        max_tokens: endpoint.hosted && endpoint.reasoning ? 3000 : 1500,
         stream: true,
         ...(endpoint.hosted
           ? {
-              // Only route to OpenRouter providers that honour the JSON schema, minus one that just failed.
-              provider: { require_parameters: true, ...(avoid.length ? { ignore: avoid.map(slug) } : null) },
-              // Keep thinking short and out of the answer.
-              reasoning: { effort: "low", exclude: true },
+              // Fastest providers first (the default picks the cheapest, often 5-10x slower), only ones that
+              // honour the JSON schema, minus one that just failed.
+              provider: { require_parameters: true, sort: "throughput", ...(avoid.length ? { ignore: avoid.map(slug) } : null) },
+              // Short thinking kept out of the answer, or none (see OPENROUTER_MODELS in env.ts).
+              reasoning: endpoint.reasoning ? { effort: "low", exclude: true } : { enabled: false },
             }
           : null),
         messages: [
@@ -109,7 +110,8 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
       signal: AbortSignal.any([abort.signal, timeout]),
     });
   } catch {
-    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model server unreachable"}`, service);
+    // A timeout is worth one more try elsewhere; an unreachable server is not.
+    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model server unreachable"}`, service, timeout.aborted);
   }
   if (!res.ok) {
     // The provider's own reason (no credits, no endpoint supports the schema…) goes to the server log only.
@@ -154,7 +156,7 @@ async function request<T>(endpoint: ModelEndpoint, service: string, req: VisionR
     }
   } catch (e) {
     if (e instanceof ModelError) throw e;
-    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model stream broke off"}`, service, !timeout.aborted, provider);
+    throw new ModelError(`${service}: ${timeout.aborted ? "model timed out" : "model stream broke off"}`, service, true, provider);
   } finally {
     reader.cancel().catch(() => {});
   }
