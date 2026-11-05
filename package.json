@@ -29,6 +29,7 @@
     "expo-notifications": "~58.1.8",
     "expo-router": "~58.0.30",
     "expo-secure-store": "~58.0.2",
+    "expo-server": "~58.0.6",
     "expo-speech": "~58.0.3",
     "expo-splash-screen": "~58.0.13",
     "expo-status-bar": "~58.0.4",
@@ -48,6 +49,7 @@
     "react-native-svg": "15.16.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.13.0",
+    "zod": "^4.6.7",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
@@ -62,7 +64,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "deploy:api": "node scripts/deploy-api.mjs"
   },
   "private": true,
   "allowScripts": {

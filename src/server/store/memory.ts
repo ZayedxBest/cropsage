@@ -1,4 +1,4 @@
-import type { CheckRow, Store } from "./types";
+import type { CheckRow, DebateRow, Store } from "./types";
 
 /**
  * In-memory store for mock mode (MOCK_STORAGE=1). Data lives only as long as the server process,
@@ -11,6 +11,7 @@ export function memoryStore(): Store {
   const checks = new Map<string, CheckRow>();
   const photos = new Map<string, Uint8Array>();
   const counters = new Map<string, { count: number; start: number }>();
+  const debates = new Map<string, DebateRow & { updatedAt: number }>();
 
   const live = (key: string, windowSeconds: number) => {
     const c = counters.get(key);
@@ -79,6 +80,16 @@ export function memoryStore(): Store {
     },
     async removePhotos(paths) {
       for (const p of paths) photos.delete(p);
+    },
+
+    async saveDebate(r) {
+      debates.set(r.id, { ...r, events: [...r.events], updatedAt: Date.now() });
+    },
+    async getDebate(id) {
+      return debates.get(id) ?? null;
+    },
+    async pruneDebates(before) {
+      for (const [id, d] of debates) if (d.updatedAt < before.getTime()) debates.delete(id);
     },
 
     async bump(key, windowSeconds) {

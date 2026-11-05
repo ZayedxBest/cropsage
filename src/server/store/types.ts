@@ -7,6 +7,9 @@ export type CheckRow = {
   photoPath: string | null;
 };
 
+/** A debate's progress, saved so any server instance can serve a reconnecting phone. */
+export type DebateRow = { id: string; deviceId: string; events: unknown[]; done: boolean };
+
 /** Where devices, profiles, checks, photos and rate-limit counters live (Supabase, or memory in mock mode). */
 export interface Store {
   createDevice(recoveryLookup: string, recoveryHash: string): Promise<string>;
@@ -28,6 +31,12 @@ export interface Store {
   /** Short-lived links to private photos. */
   signPhotos(paths: string[], ttlSeconds: number): Promise<Map<string, string>>;
   removePhotos(paths: string[]): Promise<void>;
+
+  /** Creates or replaces the debate's saved progress. */
+  saveDebate(row: DebateRow): Promise<void>;
+  getDebate(id: string): Promise<(DebateRow & { updatedAt: number }) | null>;
+  /** Removes debates last updated before `before`. */
+  pruneDebates(before: Date): Promise<void>;
 
   /** Fixed-window counter: adds one and returns the count in the current window. */
   bump(key: string, windowSeconds: number): Promise<number>;

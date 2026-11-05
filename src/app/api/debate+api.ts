@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 import { DISEASE_IDS } from "@/i18n/catalog";
 import { meter, requireDevice } from "@/server/auth";
 import { debate } from "@/server/debate";
-import { findDebateJob, startDebateJob, streamDebateJob } from "@/server/debateJobs";
+import { canResumeDebate, resumeDebateJob, startDebateJob } from "@/server/debateJobs";
 import { handle, HttpError, ImageInput, LangInput, readJson } from "@/server/http";
 import { cleanImage } from "@/server/image";
 
@@ -33,8 +33,8 @@ export const POST = handle(async (request, trace) => {
 
   // The log line is written when the debate ends (not when this stream does), with how it ended.
   const done = trace.defer();
-  const job = startDebateJob(deviceId, debate(image, body.lang, body.first, trace), (outcome) => done(outcome === "ok" ? 200 : `200 ${outcome}`));
-  return new Response(streamDebateJob(job, 0), { headers: NDJSON });
+  const stream = startDebateJob(deviceId, debate(image, body.lang, body.first, trace), (outcome) => done(outcome === "ok" ? 200 : `200 ${outcome}`));
+  return new Response(stream, { headers: NDJSON });
 });
 
 /**
@@ -44,12 +44,12 @@ export const POST = handle(async (request, trace) => {
 export const GET = handle(async (request, trace) => {
   const deviceId = await requireDevice(request);
   const params = new URL(request.url).searchParams;
-  const job = findDebateJob(params.get("id") ?? "", deviceId);
-  if (!job) throw new HttpError(404, "That debate is no longer available", "debate_gone");
+  const id = params.get("id") ?? "";
+  if (!(await canResumeDebate(id, deviceId))) throw new HttpError(404, "That debate is no longer available", "debate_gone");
   const after = Math.max(0, Number(params.get("after")) || 0);
   const done = trace.defer();
   return new Response(
-    streamDebateJob(job, after, () => done(`200 resumed after ${after}`)),
+    resumeDebateJob(id, after, () => done(`200 resumed after ${after}`)),
     { headers: NDJSON },
   );
 });

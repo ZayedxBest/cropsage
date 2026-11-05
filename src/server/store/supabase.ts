@@ -4,6 +4,7 @@ import { env } from "../env";
 import type { CheckRow, Store } from "./types";
 
 const BUCKET = "check-photos";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Throw on a Supabase error so routes return a 500 instead of half-written data. */
 function must<T>(res: { data: T; error: { message: string } | null }): T {
@@ -78,6 +79,20 @@ export function supabaseStore(): Store {
     },
     async removePhotos(paths) {
       if (paths.length) must(await db.storage.from(BUCKET).remove(paths));
+    },
+
+    async saveDebate(r) {
+      must(await db.from("debates").upsert({ id: r.id, device_id: r.deviceId, events: r.events, done: r.done, updated_at: new Date().toISOString() }));
+    },
+    async getDebate(id) {
+      if (!UUID.test(id)) return null;
+      const row = must(await db.from("debates").select("id, device_id, events, done, updated_at").eq("id", id).maybeSingle()) as
+        | { id: string; device_id: string; events: unknown[]; done: boolean; updated_at: string }
+        | null;
+      return row ? { id: row.id, deviceId: row.device_id, events: row.events, done: row.done, updatedAt: Date.parse(row.updated_at) } : null;
+    },
+    async pruneDebates(before) {
+      must(await db.from("debates").delete().lt("updated_at", before.toISOString()));
     },
 
     async bump(key, windowSeconds) {
