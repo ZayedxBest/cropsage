@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedProps, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
-import { disease, fill } from "@/i18n/format";
+import { disease, fill, answerKey, answerName } from "@/i18n/format";
 import { buzz } from "@/lib/haptics";
 import type { FirstAnswer, Opinion, Verdict } from "@/lib/types";
 import { body, display, em, useTheme } from "@/theme";
@@ -47,12 +47,12 @@ export function HowSheet({ visible, onClose, first, opinions, verdict }: Props) 
 
       <Round title={t("r1Title")} note={t("r1Note")} d1={nd(2)} d2={nd(3)}>
         {r1.map((o) => (
-          <Msg key={`1${o.expert}`} opinion={o} tone={o.diseaseId === verdict.diseaseId ? "early" : "late"} delay={nd(n++)} />
+          <Msg key={`1${o.expert}`} opinion={o} tone={answerKey(o) === answerKey(verdict) ? "early" : "late"} delay={nd(n++)} />
         ))}
       </Round>
       <Round title={t("r2Title")} note={r2Note} d1={nd(n++)} d2={nd(n++)}>
         {r2.map((o) => (
-          <Msg key={`2${o.expert}`} opinion={o} tone={o.diseaseId === verdict.diseaseId ? "early" : "late"} delay={nd(n++)} />
+          <Msg key={`2${o.expert}`} opinion={o} tone={answerKey(o) === answerKey(verdict) ? "early" : "late"} delay={nd(n++)} />
         ))}
       </Round>
 
@@ -172,7 +172,7 @@ function Summary({ verdict }: { verdict: Verdict }) {
       <View style={styles.sumText}>
         <Text style={[styles.small, start(rtl), { color: c.muted, fontSize: 14 * z }]}>{t("final")}</Text>
         <Text style={[styles.sumAns, start(rtl), { color: c.ink, fontSize: 26 * z, lineHeight: 26 * z * 1.1, letterSpacing: em(-0.02, 26 * z) }]}>
-          {disease(lang, verdict.diseaseId)}
+          {answerName(lang, verdict)}
         </Text>
         <Text style={[styles.small, start(rtl), { color: c.muted, fontSize: 14 * z, marginTop: 4 }]}>
           {`${fill(t("agreeN"), { a: verdict.agree, b: verdict.voters })}. ${t("score")}: ${score.toFixed(1)} / 10`}
@@ -207,7 +207,7 @@ function Msg({ opinion, tone, delay }: { opinion: Opinion; tone: Answer; delay: 
             <Text style={[styles.name, { color: c.ink, fontSize: 16 * z }]}>{t(m.name)}</Text>
             <Text style={[styles.small, { color: c.muted, fontSize: 13 * z }]}>{m.model}</Text>
             <View style={[styles.ans, rtl ? { marginRight: "auto" } : { marginLeft: "auto" }, { backgroundColor: colors.bg }]}>
-              <Text style={[styles.ansText, { color: colors.fg, fontSize: 13 * z }]}>{disease(lang, opinion.diseaseId, true)}</Text>
+              <Text style={[styles.ansText, { color: colors.fg, fontSize: 13 * z }]}>{answerName(lang, opinion, true)}</Text>
             </View>
           </View>
           <P style={{ marginTop: 4 }}>{opinion.message}</P>
@@ -220,7 +220,7 @@ function Msg({ opinion, tone, delay }: { opinion: Opinion; tone: Answer; delay: 
                 !reduceMotion && { animationName: popIn, animationDuration: "420ms", animationDelay: 1500, animationTimingFunction: css.pop, animationFillMode: "both" },
               ]}
             >
-              <Text style={[styles.chgText, { fontSize: 13 * z }]}>{fill(t("changedToX"), { x: lower(disease(lang, opinion.diseaseId), lang) })}</Text>
+              <Text style={[styles.chgText, { fontSize: 13 * z }]}>{fill(t("changedToX"), { x: lower(answerName(lang, opinion), lang) })}</Text>
             </Animated.View>
           )}
         </View>

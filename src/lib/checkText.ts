@@ -10,6 +10,7 @@ export function checkTitle(check: Check, t: T, lang: "en" | "ar"): string {
   const r = check.result;
   if (!r) return t(check.t ?? (check.kind === "field" ? "rWeeds" : "rEarly"));
   if (r.kind === "field") return weedCount(t, r.weeds.length, "nWeeds");
+  if (r.verdict.offList) return t("offList");
   const id = r.verdict.diseaseId;
   return fill(t("diseaseOnCrop"), { disease: diseaseName(id, lang), crop: cropName(id, lang) });
 }

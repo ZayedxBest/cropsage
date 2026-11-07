@@ -6,11 +6,12 @@ import { SURENESS, type FirstAnswer, type Sureness } from "./basemodel";
 import { env } from "./env";
 import { baseSystem, EXPERT_IDS, EXPERTS, type ExpertId, type Lang } from "./experts";
 import type { CleanImage } from "./image";
-import { LOOK_CROPS, seenSigns, SignsSchema } from "./guide";
+import { LOOK_CROPS, seenSigns, SignsSchema, type LookCrop } from "./guide";
 import { askVision } from "./llm";
 import type { Trace } from "./trace";
 
 const DiseaseEnum = z.enum(DISEASE_IDS);
+const isOffList = (crop: LookCrop) => crop === "other_plant" || crop === "not_a_leaf";
 
 /**
  * Text the farmer reads. A bare id like "tomato_early_blight" is rejected, and the model is asked again.
@@ -46,13 +47,18 @@ const OpinionSchema = z.object({
 });
 type ModelOpinion = z.infer<typeof OpinionSchema>;
 /** What the app gets of an opinion; the crop and signs only help the models think and talk it over. */
-type ShownOpinion = Pick<ModelOpinion, "diseaseId" | "sureness" | "message">;
-const shown = (o: ModelOpinion): ShownOpinion => ({ diseaseId: o.diseaseId, sureness: o.sureness, message: o.message });
+type ShownOpinion = Pick<ModelOpinion, "diseaseId" | "sureness" | "message"> & { offList: boolean };
+const shown = (o: ModelOpinion): ShownOpinion => ({ diseaseId: o.diseaseId, sureness: o.sureness, message: o.message, offList: isOffList(o.crop) });
+/** The answer as one key, so "not on our list" counts as one answer whatever disease was forced next to it. */
+const answer = (o: { crop: LookCrop; diseaseId: DiseaseId }) => (isOffList(o.crop) ? "off_list" : o.diseaseId);
 const said = (id: ExpertId, o: ModelOpinion) => `${EXPERTS[id].name}: ${o.diseaseId} (${o.sureness}); crop ${o.crop}; signs ${seenSigns(o.signs).join(", ") || "none"}. ${o.message}`;
 
 /** The judge's decision. The judge doesn't vote; 'agree' is counted on the server from round 2. */
 const VerdictSchema = z.object({
-  diseaseId: DiseaseEnum.describe("The final disease id."),
+  crop: z
+    .enum(LOOK_CROPS)
+    .describe("The plant this leaf comes from. other_plant (or not_a_leaf) only when the photo clearly shows a plant that is not on the list, as most experts saw it; then the farmer is told it is not on our list."),
+  diseaseId: DiseaseEnum.describe("The final disease id. If the crop is other_plant or not_a_leaf, the closest one; it is not shown."),
   sureness: z.enum(SURENESS),
   score: z
     .number()
@@ -64,7 +70,8 @@ const VerdictSchema = z.object({
 });
 
 export type Opinion = ShownOpinion & { round: 1 | 2; changed: boolean };
-export type Verdict = z.infer<typeof VerdictSchema> & { agree: number; voters: number; replacesFirst: boolean };
+/** offList: the leaf is not from a crop we know, so the app shows "Not on our list" instead of a disease. */
+export type Verdict = Omit<z.infer<typeof VerdictSchema>, "crop"> & { agree: number; voters: number; replacesFirst: boolean; offList: boolean };
 
 export type DebateEvent =
   | { type: "opinion"; expert: ExpertId; opinion: Opinion }
@@ -132,7 +139,7 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
     const { id, o } = r.value;
     round2.set(id, o);
     // "Changed its mind" is decided here from the ids, not taken from the model.
-    yield { type: "opinion", expert: id, opinion: { ...shown(o), round: 2, changed: o.diseaseId !== round1.get(id)!.diseaseId } };
+    yield { type: "opinion", expert: id, opinion: { ...shown(o), round: 2, changed: answer(o) !== answer(round1.get(id)!) } };
   }
   if (round2.size < 2) {
     yield { type: "error", code: "experts" };
@@ -153,13 +160,17 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
             describeFirst(first),
             "The experts' answers after talking it over:",
             finals,
+            "Name the crop first. If the leaf is not one of the listed crops, say so with other_plant rather than forcing a disease. Then your decision says which plant you think it is and that it is not on our list, without naming a disease id; the farmer is told to show the plant to an agronomist.",
             "Decide the final answer. Score from 0 to 10 how strongly the experts' reasons support it (10 = every expert agrees for clear reasons). Explain the deciding signs in words, and give three safe steps for today.",
           ].join("\n"),
         }, trace);
-    const agree = [...round2.values()].filter((o) => o.diseaseId === v.diseaseId).length;
+    const { crop, ...rest } = v;
+    const offList = isOffList(crop);
+    trace?.note(`verdict crop=${crop}`);
+    const agree = [...round2.values()].filter((o) => answer(o) === answer(v)).length;
     yield {
       type: "verdict",
-      verdict: { ...v, agree, voters: round2.size, replacesFirst: first.recognized && first.diseaseId !== v.diseaseId },
+      verdict: { ...rest, offList, agree, voters: round2.size, replacesFirst: !offList && first.recognized && first.diseaseId !== v.diseaseId },
     };
   } catch (e) {
     console.error("judge failed", e);
@@ -215,6 +226,7 @@ async function mockVerdict(lang: Lang): Promise<z.infer<typeof VerdictSchema>> {
   await new Promise((r) => setTimeout(r, 1200));
   const t = STRINGS[lang];
   return {
+    crop: "tomato",
     diseaseId: "tomato_early_blight",
     sureness: "fairly_sure",
     score: 7.4,

@@ -10,7 +10,8 @@ export type FirstAnswer =
   | { recognized: false }
   | { recognized: true; diseaseId: DiseaseId; healthy: boolean; confidence: number; sureness: Sureness };
 
-export type Opinion = { expert: ExpertId; round: 1 | 2; diseaseId: DiseaseId; message: string; sureness: Sureness; changed: boolean };
+/** offList: this expert saw a plant that is not on our list (missing on older checks). */
+export type Opinion = { expert: ExpertId; round: 1 | 2; diseaseId: DiseaseId; message: string; sureness: Sureness; changed: boolean; offList?: boolean };
 
 export type Verdict = {
   diseaseId: DiseaseId;
@@ -21,6 +22,8 @@ export type Verdict = {
   agree: number;
   voters: number;
   replacesFirst: boolean;
+  /** The experts saw a plant that is not on our list: show "Not on our list", not the disease. Missing on older checks. */
+  offList?: boolean;
 };
 
 export type DebateEvent =

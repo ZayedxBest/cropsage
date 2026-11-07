@@ -15,7 +15,7 @@ import { Btn, keySkin } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
 import { roundSays } from "@/components/debate/says";
 import { ErrorNote } from "@/components/scan/ErrorNote";
-import { disease } from "@/i18n/format";
+import { answerKey, answerName } from "@/i18n/format";
 import type { ApiErrorKind } from "@/lib/api";
 import { startDebate, useDebate } from "@/lib/debateRun";
 import { errorText } from "@/lib/errors";
@@ -52,7 +52,7 @@ export default function Checking() {
   const opinions = useDebate((s) => s.opinions);
   const verdict = useDebate((s) => s.verdict);
   const r1 = roundSays(opinions, 1, lang);
-  const r2 = roundSays(opinions, 2, lang, verdict?.diseaseId);
+  const r2 = roundSays(opinions, 2, lang, verdict ? answerKey(verdict) : undefined);
   const changed = (id: ExpertId) => opinions.some((o) => o.expert === id && o.round === 2 && o.changed);
 
   /**
@@ -309,7 +309,7 @@ export default function Checking() {
               ]}
             >
               <Text style={[styles.judgeSmall, center(rtl), { fontSize: 13 * z }]}>{t("final")}</Text>
-              <Text style={[styles.judgeStrong, center(rtl), { fontSize: 25 * z, letterSpacing: em(-0.02, 25 * z) }]}>{verdict ? disease(lang, verdict.diseaseId) : ""}</Text>
+              <Text style={[styles.judgeStrong, center(rtl), { fontSize: 25 * z, letterSpacing: em(-0.02, 25 * z) }]}>{verdict ? answerName(lang, verdict) : ""}</Text>
             </Animated.View>
           </View>
           <Sparks burst={judgeBurst} />

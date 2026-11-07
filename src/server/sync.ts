@@ -29,7 +29,7 @@ const LeafResult = z.object({
     z.object({ recognized: z.literal(false) }),
     z.object({ recognized: z.literal(true), diseaseId: Disease, healthy: z.boolean(), confidence: z.number().min(0).max(1), sureness: Sure }),
   ]),
-  opinions: z.array(z.object({ expert: Expert, round: z.union([z.literal(1), z.literal(2)]), diseaseId: Disease, message: Text, sureness: Sure, changed: z.boolean() })).max(6),
+  opinions: z.array(z.object({ expert: Expert, round: z.union([z.literal(1), z.literal(2)]), diseaseId: Disease, message: Text, sureness: Sure, changed: z.boolean(), offList: z.boolean().optional() })).max(6),
   verdict: z.object({
     diseaseId: Disease,
     sureness: Sure,
@@ -39,6 +39,7 @@ const LeafResult = z.object({
     agree: z.number().int().min(0).max(3),
     voters: z.number().int().min(0).max(3),
     replacesFirst: z.boolean(),
+    offList: z.boolean().optional(),
   }),
 });
 const FieldResult = z.object({

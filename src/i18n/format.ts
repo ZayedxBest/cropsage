@@ -1,5 +1,6 @@
-import { cropName, diseaseName, type DiseaseId } from "./catalog";
+import { CROP_NAMES, cropName, diseaseName, type DiseaseId } from "./catalog";
 import type { StringKey } from "./en";
+import { STRINGS } from "./index";
 
 type T = (k: StringKey) => string;
 type Sureness = "not_sure" | "fairly_sure" | "sure";
@@ -12,6 +13,20 @@ export function metaLine(t: T, lang: "en" | "ar", id: DiseaseId, sureness: Suren
   const sure = sureness === "sure" ? t("sureVery") : sureness === "fairly_sure" ? t("sureFairly") : t("sureNot");
   return `${fill(t("onCrop"), { crop: cropName(id, lang) })} ${sure}`;
 }
+
+/** Every crop we know, as one phrase: "tomato, potato, pepper or cucumber". */
+export function cropList(lang: "en" | "ar") {
+  const names = Object.values(CROP_NAMES).map((n) => n[lang]);
+  if (lang === "ar") return names.join(" أو ");
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
+type Answer = { diseaseId: DiseaseId; offList?: boolean };
+/** One key per answer, so every "not on our list" counts as the same answer. */
+export const answerKey = (a: Answer) => (a.offList ? "off_list" : a.diseaseId);
+/** An expert's or the judge's answer as a name: the disease, or "Not on our list". */
+export const answerName = (lang: "en" | "ar", a: Answer, short = false) =>
+  a.offList ? STRINGS[lang][short ? "offListShort" : "offList"] : diseaseName(a.diseaseId, lang, short);
 
 /** The disease name, with Arabic/English picked from the catalog. */
 export const disease = (lang: "en" | "ar", id: DiseaseId, short = false) => diseaseName(id, lang, short);

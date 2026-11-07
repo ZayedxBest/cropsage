@@ -12,7 +12,7 @@ import { BigName, Lead, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { Btn, keySkin } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
-import { disease, fill, metaLine } from "@/i18n/format";
+import { cropList, disease, fill, metaLine, answerName } from "@/i18n/format";
 import { useDebate } from "@/lib/debateRun";
 import { goHome } from "@/lib/nav";
 import { speak } from "@/lib/speech";
@@ -61,7 +61,8 @@ export default function Second() {
 
   useEffect(() => {
     if (!verdict) return;
-    speak(`${t("expertsSay")} ${disease(lang, verdict.diseaseId)}. ${metaLine(t, lang, verdict.diseaseId, verdict.sureness)} ${t("todo")}. ${verdict.steps.join(" ")}`);
+    if (verdict.offList) speak(`${t("expertsSay")} ${t("offList")}. ${fill(t("offListSub"), { crops: cropList(lang) })}`);
+    else speak(`${t("expertsSay")} ${disease(lang, verdict.diseaseId)}. ${metaLine(t, lang, verdict.diseaseId, verdict.sureness)} ${t("todo")}. ${verdict.steps.join(" ")}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -85,8 +86,10 @@ export default function Second() {
         <ScanPhoto kind="leaf" height={Math.min(0.3 * height, 240)} uri={photoUri} />
         <Verdict tone="frond" rise>
           <Lead color={c.kWhite}>{t("expertsSay")}</Lead>
-          <BigName color={c.kWhite}>{disease(lang, verdict.diseaseId)}</BigName>
-          <Meta color={c.kWhite}>{metaLine(t, lang, verdict.diseaseId, verdict.sureness)}</Meta>
+          <BigName color={c.kWhite}>{answerName(lang, verdict)}</BigName>
+          <Meta color={c.kWhite}>
+            {verdict.offList ? fill(t("offListSub"), { crops: cropList(lang) }) : metaLine(t, lang, verdict.diseaseId, verdict.sureness)}
+          </Meta>
           {verdict.replacesFirst && first?.recognized && (
             <Text style={[styles.changed, start(rtl), { fontSize: 17 * z }]}>
               {fill(t("replacesX"), { x: lang === "en" ? disease(lang, first.diseaseId).toLowerCase() : disease(lang, first.diseaseId) })}
@@ -94,22 +97,25 @@ export default function Second() {
           )}
         </Verdict>
 
-        <View style={styles.todo}>
-          <Text
-            accessibilityRole="header"
-            style={[styles.todoH, start(rtl), { color: c.ink, fontSize: 24 * z, letterSpacing: em(-0.015, 24 * z) }]}
-          >
-            {t("todo")}
-          </Text>
-          <View style={styles.steps}>
-            {verdict.steps.map((stepText, i) => (
-              <View key={i} style={[styles.li, row(rtl)]}>
-                <Text style={[styles.num, { color: c.frondText, fontSize: 30 * z, lineHeight: 30 * z }]}>{i + 1}</Text>
-                <Text style={[styles.liText, start(rtl), { color: c.ink, fontSize: 18 * z, lineHeight: 18 * z * 1.45 }]}>{stepText}</Text>
-              </View>
-            ))}
+        {/* No treatment steps for a plant we can't identify. */}
+        {!verdict.offList && (
+          <View style={styles.todo}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.todoH, start(rtl), { color: c.ink, fontSize: 24 * z, letterSpacing: em(-0.015, 24 * z) }]}
+            >
+              {t("todo")}
+            </Text>
+            <View style={styles.steps}>
+              {verdict.steps.map((stepText, i) => (
+                <View key={i} style={[styles.li, row(rtl)]}>
+                  <Text style={[styles.num, { color: c.frondText, fontSize: 30 * z, lineHeight: 30 * z }]}>{i + 1}</Text>
+                  <Text style={[styles.liText, start(rtl), { color: c.ink, fontSize: 18 * z, lineHeight: 18 * z * 1.45 }]}>{stepText}</Text>
+                </View>
+              ))}
+            </View>
           </View>
-        </View>
+        )}
 
         <HowCard onOpen={() => setHow(true)} />
 
