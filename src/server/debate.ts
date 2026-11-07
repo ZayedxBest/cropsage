@@ -6,17 +6,29 @@ import { SURENESS, type FirstAnswer, type Sureness } from "./basemodel";
 import { env } from "./env";
 import { baseSystem, EXPERT_IDS, EXPERTS, type ExpertId, type Lang } from "./experts";
 import type { CleanImage } from "./image";
+import { LOOK_CROPS, seenSigns, SignsSchema } from "./guide";
 import { askVision } from "./llm";
 import type { Trace } from "./trace";
 
 const DiseaseEnum = z.enum(DISEASE_IDS);
 
-/** Text the farmer reads. A bare id like "tomato_early_blight" is rejected, and the model is asked again. */
+/**
+ * Text the farmer reads. A bare id like "tomato_early_blight" is rejected, and the model is asked again.
+ * Text that runs long is cut at its last full sentence that fits, rather than throwing the whole answer away.
+ */
 const farmerText = (max: number) =>
   z
     .string()
-    .max(max)
-    .refine((s) => /\s/.test(s.trim()) && !/^[a-z0-9_]+$/.test(s.trim()), "must be a sentence, not an id");
+    .overwrite((s) => clip(s.trim(), max))
+    .refine((s) => /\s/.test(s) && !/^[a-z0-9_]+$/.test(s), "must be a sentence, not an id");
+
+/** At most `max` characters, ending at a sentence end (English or Arabic) when one is in reach. */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const end = Math.max(...[".", "!", "?", "؟", "。"].map((p) => head.lastIndexOf(p)));
+  return end >= max / 2 ? head.slice(0, end + 1) : head.slice(0, max - 1).trimEnd() + "…";
+}
 
 /*
  * Field order matters with guided JSON: free text goes last. When a required field still follows the
@@ -26,11 +38,17 @@ const farmerText = (max: number) =>
 
 /** One expert's answer. The disease must come from the catalog (guided JSON enforces the enum). */
 const OpinionSchema = z.object({
-  diseaseId: DiseaseEnum.describe("The disease id you think fits best."),
+  crop: z.enum(LOOK_CROPS).describe("The plant this leaf comes from, judged from its shape and edges."),
+  signs: SignsSchema.describe("For each sign: is it visible on this leaf?"),
+  diseaseId: DiseaseEnum.describe("The disease id for that crop whose signs match best."),
   sureness: z.enum(SURENESS),
-  message: farmerText(600).describe("Two or three short sentences explaining what you see and why."),
+  message: farmerText(600).describe("Two or three short sentences explaining what you see and why, under 400 characters in all."),
 });
 type ModelOpinion = z.infer<typeof OpinionSchema>;
+/** What the app gets of an opinion; the crop and signs only help the models think and talk it over. */
+type ShownOpinion = Pick<ModelOpinion, "diseaseId" | "sureness" | "message">;
+const shown = (o: ModelOpinion): ShownOpinion => ({ diseaseId: o.diseaseId, sureness: o.sureness, message: o.message });
+const said = (id: ExpertId, o: ModelOpinion) => `${EXPERTS[id].name}: ${o.diseaseId} (${o.sureness}); crop ${o.crop}; signs ${seenSigns(o.signs).join(", ") || "none"}. ${o.message}`;
 
 /** The judge's decision. The judge doesn't vote; 'agree' is counted on the server from round 2. */
 const VerdictSchema = z.object({
@@ -42,10 +60,10 @@ const VerdictSchema = z.object({
     .max(10)
     .describe("How strongly the experts' reasons support the final answer, on a scale from 0 to 10 (not 0 to 1), one decimal. For example 8.4."),
   steps: z.array(farmerText(200)).length(3).describe("Exactly three short, safe things the farmer should do now."),
-  decision: farmerText(600).describe("Two or three short sentences for the farmer: the final answer in words and the signs that decided it."),
+  decision: farmerText(600).describe("Two or three short sentences for the farmer: the final answer in words and the signs that decided it, under 400 characters in all."),
 });
 
-export type Opinion = ModelOpinion & { round: 1 | 2; changed: boolean };
+export type Opinion = ShownOpinion & { round: 1 | 2; changed: boolean };
 export type Verdict = z.infer<typeof VerdictSchema> & { agree: number; voters: number; replacesFirst: boolean };
 
 export type DebateEvent =
@@ -75,21 +93,21 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
 
   const round1 = new Map<ExpertId, ModelOpinion>();
   for await (const r of settle(
-    EXPERT_IDS.map((id) => askExpert(id, 1, "Look at this leaf on your own and give your diagnosis. Other experts are looking separately.").then((o) => ({ id, o }))),
+    EXPERT_IDS.map((id) => askExpert(id, 1, "Look at this leaf on your own: name the crop, answer yes or no for each sign, then give your diagnosis. Other experts are looking separately.").then((o) => ({ id, o }))),
   )) {
     if (!r.ok) {
       yield { type: "expert_failed", expert: EXPERT_IDS[r.index], round: 1 };
       continue;
     }
     round1.set(r.value.id, r.value.o);
-    yield { type: "opinion", expert: r.value.id, opinion: { ...r.value.o, round: 1, changed: false } };
+    yield { type: "opinion", expert: r.value.id, opinion: { ...shown(r.value.o), round: 1, changed: false } };
   }
   if (round1.size < 2) {
     yield { type: "error", code: "experts" };
     return;
   }
 
-  const transcript = [...round1].map(([id, o]) => `${EXPERTS[id].name}: ${o.diseaseId} (${o.sureness}). ${o.message}`).join("\n");
+  const transcript = [...round1].map(([id, o]) => said(id, o)).join("\n");
   const talkers = EXPERT_IDS.filter((id) => round1.has(id));
   const round2 = new Map<ExpertId, ModelOpinion>();
   for await (const r of settle(
@@ -114,7 +132,7 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
     const { id, o } = r.value;
     round2.set(id, o);
     // "Changed its mind" is decided here from the ids, not taken from the model.
-    yield { type: "opinion", expert: id, opinion: { ...o, round: 2, changed: o.diseaseId !== round1.get(id)!.diseaseId } };
+    yield { type: "opinion", expert: id, opinion: { ...shown(o), round: 2, changed: o.diseaseId !== round1.get(id)!.diseaseId } };
   }
   if (round2.size < 2) {
     yield { type: "error", code: "experts" };
@@ -122,7 +140,7 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
   }
 
   try {
-    const finals = [...round2].map(([id, o]) => `${EXPERTS[id].name}: ${o.diseaseId} (${o.sureness}). ${o.message}`).join("\n");
+    const finals = [...round2].map(([id, o]) => said(id, o)).join("\n");
     if (mock) trace?.used("judge", "mock");
     const v = mock
       ? await mockVerdict(lang)
@@ -177,6 +195,11 @@ const MOCK: Record<ExpertId, { r1: DiseaseId; m1: "m1a" | "m1b" | "m1c"; r2: Dis
   hat: { r1: "tomato_early_blight", m1: "m1b", r2: "tomato_early_blight", m2: "m2b", sure: "fairly_sure" },
   leaf: { r1: "tomato_late_blight", m1: "m1c", r2: "tomato_early_blight", m2: "m2c", sure: "not_sure" },
 };
+const MOCK_SIGNS = SignsSchema.parse({
+  target_rings: true, small_round_spots_pale_centre: false, tiny_dark_greasy_spots: false, large_wet_dark_patches: false,
+  white_fuzzy_growth: false, velvet_mold_underneath: false, yellow_halo_around_spots: true, angular_patches_between_veins: false,
+  white_powder: false, yellowing: true, holes: false, upward_curling: false,
+});
 const MOCK_DELAY = { sprout: 1400, hat: 1900, leaf: 2400 } as const;
 
 async function mockOpinion(id: ExpertId, round: 1 | 2, lang: Lang): Promise<ModelOpinion> {
@@ -184,8 +207,8 @@ async function mockOpinion(id: ExpertId, round: 1 | 2, lang: Lang): Promise<Mode
   const m = MOCK[id];
   const t = STRINGS[lang];
   return round === 1
-    ? { diseaseId: m.r1, message: t[m.m1], sureness: m.sure }
-    : { diseaseId: m.r2, message: t[m.m2], sureness: "fairly_sure" };
+    ? { crop: "tomato", signs: MOCK_SIGNS, diseaseId: m.r1, message: t[m.m1], sureness: m.sure }
+    : { crop: "tomato", signs: MOCK_SIGNS, diseaseId: m.r2, message: t[m.m2], sureness: "fairly_sure" };
 }
 
 async function mockVerdict(lang: Lang): Promise<z.infer<typeof VerdictSchema>> {

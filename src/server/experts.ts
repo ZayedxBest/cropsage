@@ -1,4 +1,5 @@
 import { env, type ModelEndpoint } from "./env";
+import { diagnosisGuide } from "./guide";
 
 export type ExpertId = "sprout" | "hat" | "leaf";
 export type Lang = "en" | "ar";
@@ -44,6 +45,7 @@ export function baseSystem(lang: Lang) {
   return [
     "You help small-scale farmers in the Gulf region check their crops from one phone photo.",
     "Answer with one disease id from the allowed list in the schema. Pick the closest one; if the leaf looks healthy, pick the healthy id for that crop.",
+    diagnosisGuide(),
     language,
     "Keep sentences short. No jargon, no Latin names, no markdown. Never write a disease id in a text field; say the disease in words.",
     "Never give pesticide names, doses or mixing instructions. When spraying might help, tell the farmer to ask their agronomist or local extension office first.",

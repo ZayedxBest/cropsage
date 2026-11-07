@@ -1,8 +1,9 @@
 import { z } from "zod/v4";
 
-import { DISEASE_IDS, isDiseaseId, isHealthy, type DiseaseId } from "@/i18n/catalog";
+import { DISEASE_IDS, DISEASES, isDiseaseId, isHealthy, type DiseaseId } from "@/i18n/catalog";
 import { env } from "./env";
 import { EXPERTS } from "./experts";
+import { diagnosisGuide, LOOK_CROPS, seenSigns, SignsSchema } from "./guide";
 import type { CleanImage } from "./image";
 import { askVision, ModelError } from "./llm";
 import type { Trace } from "./trace";
@@ -37,6 +38,7 @@ export async function firstAnswer(image: CleanImage, trace?: Trace): Promise<Fir
     : env.firstAnswerFromExpert()
       ? await temporaryExpertClassify(image, trace)
       : await classify(image, trace);
+  trace?.note(`first: ${reply.classId} ${reply.confidence}`);
   // Only answers on the known disease list ever reach the app.
   if (!isDiseaseId(reply.classId) || reply.confidence < MIN_CONFIDENCE) return { recognized: false };
   return {
@@ -74,24 +76,37 @@ async function classify(image: CleanImage, trace?: Trace) {
 // model's, so the sureness it produces is only a rough stand-in. Delete this once BASE_MODEL_URL
 // points at the real service (env.firstAnswerFromExpert() is then false).
 // ---------------------------------------------------------------------------------------------
+// The model names the crop and ticks the signs it sees before it picks a disease, so it looks before
+// it decides; with the disease first it guessed early blight for almost every spotted leaf.
 const TemporaryReply = z.object({
-  classId: z.enum([...DISEASE_IDS, "unknown"]).describe("The closest disease id, or 'unknown' if this is not a leaf of a listed crop."),
-  confidence: z.number().min(0).max(1).describe("How sure you are, from 0 to 1."),
+  crop: z.enum(LOOK_CROPS).describe("The plant this leaf comes from, judged from its shape and edges. other_plant for any other plant; not_a_leaf if no leaf is visible."),
+  signs: SignsSchema.describe("For each sign: is it visible on this leaf?"),
+  diseaseId: z.enum(DISEASE_IDS).describe("The disease id for that crop whose signs match best."),
+  sureness: z.enum(SURENESS).describe("sure: the signs clearly match; fairly_sure: they mostly match; not_sure: several diseases could fit."),
 });
 
-async function temporaryExpertClassify(image: CleanImage, trace?: Trace) {
-  return askVision(
+/** A vision LLM's 0-1 number is not calibrated, so it gives a word and the word maps to a confidence. */
+const TEMP_CONFIDENCE = { sure: 0.9, fairly_sure: 0.7, not_sure: 0.45 } as const;
+
+async function temporaryExpertClassify(image: CleanImage, trace?: Trace): Promise<z.infer<typeof BaseModelReply>> {
+  const r = await askVision(
     EXPERTS.sprout.endpoint(),
     "base(temp)",
     {
       name: "first_answer",
       schema: TemporaryReply,
       image,
-      system: "You classify one photo of a crop leaf into one disease id from the allowed list, or 'unknown'. Be honest about how sure you are.",
-      prompt: "Which disease id fits this leaf best, and how sure are you?",
+      system: `You check one phone photo of a crop leaf for disease.\n\n${diagnosisGuide()}`,
+      prompt: "Name the crop, answer yes or no for each sign, then pick the disease id that fits best and say how sure you are.",
     },
     trace,
   );
+  trace?.note(`crop=${r.crop} signs=${seenSigns(r.signs).join(",") || "none"}`);
+  // Not one of our crops, or no leaf at all: "We couldn't recognize this."
+  if (r.crop === "other_plant" || r.crop === "not_a_leaf") return { classId: "unknown", confidence: 0 };
+  // A disease of a different crop than the one it saw: keep the answer but never sound sure.
+  const sureness = DISEASES[r.diseaseId].crop === r.crop ? r.sureness : "not_sure";
+  return { classId: r.diseaseId, confidence: TEMP_CONFIDENCE[sureness] };
 }
 
 /** Mock: the design's first answer, late blight on tomato, not sure yet. */
