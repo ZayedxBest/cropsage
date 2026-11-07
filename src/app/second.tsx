@@ -12,7 +12,7 @@ import { BigName, Lead, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { Btn, keySkin } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
-import { cropList, disease, fill, metaLine, answerName } from "@/i18n/format";
+import { answerName, disease, fill, metaLine, offListLine } from "@/i18n/format";
 import { useDebate } from "@/lib/debateRun";
 import { goHome } from "@/lib/nav";
 import { speak } from "@/lib/speech";
@@ -61,7 +61,7 @@ export default function Second() {
 
   useEffect(() => {
     if (!verdict) return;
-    if (verdict.offList) speak(`${t("expertsSay")} ${t("offList")}. ${fill(t("offListSub"), { crops: cropList(lang) })}`);
+    if (verdict.offList) speak(`${t("expertsSay")} ${t("offList")}. ${offListLine(lang, verdict.plant)}`);
     else speak(`${t("expertsSay")} ${disease(lang, verdict.diseaseId)}. ${metaLine(t, lang, verdict.diseaseId, verdict.sureness)} ${t("todo")}. ${verdict.steps.join(" ")}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -88,7 +88,7 @@ export default function Second() {
           <Lead color={c.kWhite}>{t("expertsSay")}</Lead>
           <BigName color={c.kWhite}>{answerName(lang, verdict)}</BigName>
           <Meta color={c.kWhite}>
-            {verdict.offList ? fill(t("offListSub"), { crops: cropList(lang) }) : metaLine(t, lang, verdict.diseaseId, verdict.sureness)}
+            {verdict.offList ? offListLine(lang, verdict.plant) : metaLine(t, lang, verdict.diseaseId, verdict.sureness)}
           </Meta>
           {verdict.replacesFirst && first?.recognized && (
             <Text style={[styles.changed, start(rtl), { fontSize: 17 * z }]}>

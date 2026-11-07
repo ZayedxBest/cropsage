@@ -93,7 +93,7 @@ export const en = {
   pullOutN: "Pull out {n} weeds", nWeeds: "{n} weeds in your field", diseaseOnCrop: "{disease} on {crop}", changedToX: "Changed to {x}", r2NoteX: "First scan said {x}. They read it and each other's reasons.",
 
   // ---- written for this step, need review ----
-  offList: "Not on our list", offListShort: "Not listed", offListSub: "The experts think this isn’t {crops}. Show the plant to your agronomist.",
+  offList: "We can’t check this plant yet", offListShort: "Other plant", offListSub: "For now we check {crops}. Show the plant to your agronomist.", offListPlant: "We think it’s {plant}.",
   pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",
   // Development only (not in the design): shown when the server runs in mock mode.
   mockBadge: "MOCK",

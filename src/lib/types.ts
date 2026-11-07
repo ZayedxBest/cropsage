@@ -1,7 +1,7 @@
 // Shapes of the API's answers, as the app sees them. Kept in step with src/server by hand:
 // the app must never import server code.
 
-import type { DiseaseId } from "@/i18n/catalog";
+import type { DiseaseId, OtherPlantId } from "@/i18n/catalog";
 
 export type Sureness = "not_sure" | "fairly_sure" | "sure";
 export type ExpertId = "sprout" | "hat" | "leaf";
@@ -24,6 +24,8 @@ export type Verdict = {
   replacesFirst: boolean;
   /** The experts saw a plant that is not on our list: show "Not on our list", not the disease. Missing on older checks. */
   offList?: boolean;
+  /** The judge's guess at which plant it is, only when offList. */
+  plant?: OtherPlantId;
 };
 
 export type DebateEvent =

@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { DISEASE_IDS, type DiseaseId } from "@/i18n/catalog";
+import { DISEASE_IDS, OTHER_PLANT_IDS, type DiseaseId, type OtherPlantId } from "@/i18n/catalog";
 import { STRINGS } from "@/i18n";
 import { SURENESS, type FirstAnswer, type Sureness } from "./basemodel";
 import { env } from "./env";
@@ -58,6 +58,9 @@ const VerdictSchema = z.object({
   crop: z
     .enum(LOOK_CROPS)
     .describe("The plant this leaf comes from. other_plant (or not_a_leaf) only when the photo clearly shows a plant that is not on the list, as most experts saw it; then the farmer is told it is not on our list."),
+  plant: z
+    .enum([...OTHER_PLANT_IDS, "unsure"])
+    .describe("Only when crop is other_plant: which plant it is, if it is one of these; otherwise, or when the crop is on the list, unsure."),
   diseaseId: DiseaseEnum.describe("The final disease id. If the crop is other_plant or not_a_leaf, the closest one; it is not shown."),
   sureness: z.enum(SURENESS),
   score: z
@@ -71,7 +74,7 @@ const VerdictSchema = z.object({
 
 export type Opinion = ShownOpinion & { round: 1 | 2; changed: boolean };
 /** offList: the leaf is not from a crop we know, so the app shows "Not on our list" instead of a disease. */
-export type Verdict = Omit<z.infer<typeof VerdictSchema>, "crop"> & { agree: number; voters: number; replacesFirst: boolean; offList: boolean };
+export type Verdict = Omit<z.infer<typeof VerdictSchema>, "crop" | "plant"> & { agree: number; voters: number; replacesFirst: boolean; offList: boolean; plant?: OtherPlantId };
 
 export type DebateEvent =
   | { type: "opinion"; expert: ExpertId; opinion: Opinion }
@@ -164,13 +167,13 @@ export async function* debate(image: CleanImage, lang: Lang, first: FirstAnswer,
             "Decide the final answer. Score from 0 to 10 how strongly the experts' reasons support it (10 = every expert agrees for clear reasons). Explain the deciding signs in words, and give three safe steps for today.",
           ].join("\n"),
         }, trace);
-    const { crop, ...rest } = v;
+    const { crop, plant, ...rest } = v;
     const offList = isOffList(crop);
-    trace?.note(`verdict crop=${crop}`);
+    trace?.note(`verdict crop=${crop}${offList ? ` plant=${plant}` : ""}`);
     const agree = [...round2.values()].filter((o) => answer(o) === answer(v)).length;
     yield {
       type: "verdict",
-      verdict: { ...rest, offList, agree, voters: round2.size, replacesFirst: !offList && first.recognized && first.diseaseId !== v.diseaseId },
+      verdict: { ...rest, ...(offList && plant !== "unsure" ? { plant } : {}), offList, agree, voters: round2.size, replacesFirst: !offList && first.recognized && first.diseaseId !== v.diseaseId },
     };
   } catch (e) {
     console.error("judge failed", e);
@@ -227,6 +230,7 @@ async function mockVerdict(lang: Lang): Promise<z.infer<typeof VerdictSchema>> {
   const t = STRINGS[lang];
   return {
     crop: "tomato",
+    plant: "unsure",
     diseaseId: "tomato_early_blight",
     sureness: "fairly_sure",
     score: 7.4,

@@ -95,6 +95,6 @@ export const ar: Strings = {
   pullOutN: "اقلع {n} أعشاب ضارة", nWeeds: "{n} أعشاب ضارة في حقلك", diseaseOnCrop: "{disease} على {crop}", changedToX: "غيّر إجابته إلى {x}", r2NoteX: "الفحص الأول قال {x}. قرأوه وقرأوا أسباب بعضهم.",
 
   // ---- written for this step, need review ----
-  offList: "ليست في قائمتنا", offListShort: "غير مدرجة", offListSub: "يرى الخبراء أن هذه النبتة ليست {crops}. اعرض النبتة على المهندس الزراعي.",
+  offList: "لا نفحص هذه النبتة بعد", offListShort: "نبتة أخرى", offListSub: "حالياً نفحص {crops}. اعرض النبتة على المهندس الزراعي.", offListPlant: "نعتقد أنها نبتة {plant}.",
   pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", mockBadge: "MOCK", noWeedsSub: "صف المحصول يبدو نظيفاً.",
 };

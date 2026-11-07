@@ -59,3 +59,32 @@ export function cropName(id: DiseaseId, lang: "en" | "ar"): string {
 }
 
 export const isHealthy = (id: DiseaseId) => "healthy" in DISEASES[id];
+
+/**
+ * Plants we don't check yet but can name, for "We think it's grape" under "We can't check this plant
+ * yet". The judge picks one of these or "unsure", so the name is always one we wrote and reviewed.
+ * Arabic names read after "نبتة" ("نعتقد أنها نبتة عنب").
+ */
+export const OTHER_PLANTS = {
+  grape: { en: "grape", ar: "عنب" },
+  citrus: { en: "citrus", ar: "حمضيات" },
+  date_palm: { en: "date palm", ar: "نخيل" },
+  mango: { en: "mango", ar: "مانجو" },
+  fig: { en: "fig", ar: "تين" },
+  banana: { en: "banana", ar: "موز" },
+  olive: { en: "olive", ar: "زيتون" },
+  rose: { en: "rose", ar: "ورد" },
+  okra: { en: "okra", ar: "بامية" },
+  eggplant: { en: "eggplant", ar: "باذنجان" },
+  melon: { en: "melon", ar: "شمام" },
+  watermelon: { en: "watermelon", ar: "بطيخ" },
+  squash: { en: "squash", ar: "كوسا" },
+  beans: { en: "beans", ar: "فاصوليا" },
+  strawberry: { en: "strawberry", ar: "فراولة" },
+  lettuce: { en: "lettuce", ar: "خس" },
+  corn: { en: "corn", ar: "ذرة" },
+  wheat: { en: "wheat", ar: "قمح" },
+} as const satisfies Record<string, { en: string; ar: string }>;
+
+export type OtherPlantId = keyof typeof OTHER_PLANTS;
+export const OTHER_PLANT_IDS = Object.keys(OTHER_PLANTS) as [OtherPlantId, ...OtherPlantId[]];

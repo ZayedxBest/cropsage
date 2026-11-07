@@ -1,4 +1,4 @@
-import { CROP_NAMES, cropName, diseaseName, type DiseaseId } from "./catalog";
+import { CROP_NAMES, cropName, diseaseName, OTHER_PLANTS, type DiseaseId, type OtherPlantId } from "./catalog";
 import type { StringKey } from "./en";
 import { STRINGS } from "./index";
 
@@ -14,11 +14,20 @@ export function metaLine(t: T, lang: "en" | "ar", id: DiseaseId, sureness: Suren
   return `${fill(t("onCrop"), { crop: cropName(id, lang) })} ${sure}`;
 }
 
-/** Every crop we know, as one phrase: "tomato, potato, pepper or cucumber". */
+/** Every crop we know, as one phrase: "tomato, potato, pepper and cucumber". */
 export function cropList(lang: "en" | "ar") {
   const names = Object.values(CROP_NAMES).map((n) => n[lang]);
-  if (lang === "ar") return names.join(" أو ");
-  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  if (lang === "ar") return names.join(" و");
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The line under "We can't check this plant yet": the experts' guess at the plant, if any, then what we do check. */
+export function offListLine(lang: "en" | "ar", plant?: OtherPlantId) {
+  const t = STRINGS[lang];
+  const sub = fill(t.offListSub, { crops: cropList(lang) });
+  // Older checks or a name we don't know: just leave the guess out.
+  const name = plant && plant in OTHER_PLANTS ? OTHER_PLANTS[plant][lang] : undefined;
+  return name ? `${fill(t.offListPlant, { plant: name })} ${sub}` : sub;
 }
 
 type Answer = { diseaseId: DiseaseId; offList?: boolean };

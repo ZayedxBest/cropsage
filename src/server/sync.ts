@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { DISEASE_IDS } from "@/i18n/catalog";
+import { DISEASE_IDS, OTHER_PLANT_IDS } from "@/i18n/catalog";
 import { HttpError } from "./http";
 import type { CleanImage } from "./image";
 import { getStore } from "./store";
@@ -40,6 +40,7 @@ const LeafResult = z.object({
     voters: z.number().int().min(0).max(3),
     replacesFirst: z.boolean(),
     offList: z.boolean().optional(),
+    plant: z.enum(OTHER_PLANT_IDS).optional(),
   }),
 });
 const FieldResult = z.object({
