@@ -1,7 +1,7 @@
 // Shapes of the API's answers, as the app sees them. Kept in step with src/server by hand:
 // the app must never import server code.
 
-import type { DiseaseId, OtherPlantId } from "@/i18n/catalog";
+import type { DiseaseId, OtherPlantId, WeedId, WeedStage } from "@/i18n/catalog";
 
 export type Sureness = "not_sure" | "fairly_sure" | "sure";
 export type ExpertId = "sprout" | "hat" | "leaf";
@@ -34,9 +34,27 @@ export type DebateEvent =
   | { type: "verdict"; verdict: Verdict }
   | { type: "error"; code: "experts" | "judge" };
 
-export type Weed = { label: string | null; x: number; y: number; w: number; h: number };
+/**
+ * One weed the weed service found (the largest plant of its species), its box in 0..1 of the photo.
+ * label null: the design's placeholder ("[Weed name]"), from the mock or checks saved before the service.
+ * stage and impact are missing on those older checks.
+ */
+export type Weed = {
+  label: WeedId | null;
+  stage?: WeedStage | null;
+  /** The service's English impact sentence and its publisher; Arabic comes from src/i18n/weedImpact.ts. */
+  impact?: { en: string; source: string } | null;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+/** What the weed service's warnings say, shown under "About this result". */
+export type WeedNote = "no_weeds_never" | "impact_unreviewed";
+/** POST /api/weeds. overlay: base64 PNG of the plant masks, sent back on Save to be stored. */
+export type WeedScan = { weeds: Weed[]; notes: WeedNote[]; otherNotes: string[]; overlay: string | null };
 
 /** What a saved check holds (also what the server stores). */
 export type LeafResult = { kind: "leaf"; first: FirstAnswer; opinions: Opinion[]; verdict: Verdict };
-export type FieldResult = { kind: "field"; weeds: Weed[] };
+export type FieldResult = { kind: "field"; weeds: Weed[]; notes?: WeedNote[]; otherNotes?: string[] };
 export type CheckResult = LeafResult | FieldResult;

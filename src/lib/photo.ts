@@ -37,12 +37,15 @@ export function photoForScan(uri: string | null, kind: "leaf" | "field") {
   return uri ? preparePhoto(uri) : samplePhoto(kind);
 }
 
-/** Keep a copy of a check's photo in app storage (picker files live in a cache the system can clear). */
-export async function keepPhoto(base64: string, checkId: string): Promise<string | null> {
+/**
+ * Keep a copy of a check's photo in app storage (picker files live in a cache the system can clear).
+ * `overlay`: a weed check's overlay PNG instead, kept so an offline save can still upload it.
+ */
+export async function keepPhoto(base64: string, checkId: string, overlay = false): Promise<string | null> {
   try {
     const dir = new Directory(Paths.document, "checks");
     if (!dir.exists) dir.create({ intermediates: true });
-    const file = new File(dir, `${checkId}.jpg`);
+    const file = new File(dir, overlay ? `${checkId}.overlay.png` : `${checkId}.jpg`);
     if (file.exists) file.delete();
     file.create();
     file.write(base64, { encoding: "base64" });

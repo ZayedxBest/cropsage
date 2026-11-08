@@ -1,0 +1,15 @@
+# Kept in cropsage, not in the weed service repo. Binds the weed service to this machine only.
+#
+# The service's compose.yaml publishes port 8000 on every network interface ("8000:8000"), and the
+# service has no authentication, rate limit or TLS, so anyone on the same Wi-Fi could use it.
+# Only our backend may call it. Run from ../weed-vlm-service:
+#
+#   docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile cpu up -d
+#
+# `!override` replaces the ports list instead of adding to it (Docker Compose 2.24.4 or newer).
+# Check with:  docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile cpu config
+# The app service should show only  host_ip: 127.0.0.1  published: "8000".
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:8000:8000"

@@ -12,8 +12,16 @@ function must<T>(res: { data: T; error: { message: string } | null }): T {
   return res.data;
 }
 
-type DbCheck = { id: string; device_id: string; kind: "leaf" | "field"; ts: number; result: Record<string, unknown>; photo_path: string | null };
-const fromDb = (r: DbCheck): CheckRow => ({ id: r.id, deviceId: r.device_id, kind: r.kind, ts: Number(r.ts), result: r.result, photoPath: r.photo_path });
+type DbCheck = { id: string; device_id: string; kind: "leaf" | "field"; ts: number; result: Record<string, unknown>; photo_path: string | null; overlay_path: string | null };
+const fromDb = (r: DbCheck): CheckRow => ({
+  id: r.id,
+  deviceId: r.device_id,
+  kind: r.kind,
+  ts: Number(r.ts),
+  result: r.result,
+  photoPath: r.photo_path,
+  overlayPath: r.overlay_path,
+});
 
 /** Supabase store, using the service-role key (server only; it bypasses row level security). */
 export function supabaseStore(): Store {
@@ -50,7 +58,7 @@ export function supabaseStore(): Store {
     },
 
     async listChecks(deviceId) {
-      const rows = must(await db.from("checks").select("id, device_id, kind, ts, result, photo_path").eq("device_id", deviceId).order("ts", { ascending: false }).limit(500)) as DbCheck[];
+      const rows = must(await db.from("checks").select("id, device_id, kind, ts, result, photo_path, overlay_path").eq("device_id", deviceId).order("ts", { ascending: false }).limit(500)) as DbCheck[];
       return rows.map(fromDb);
     },
     async checkOwner(id) {
@@ -59,16 +67,27 @@ export function supabaseStore(): Store {
     },
     async upsertCheck(r) {
       must(
-        await db.from("checks").upsert({ id: r.id, device_id: r.deviceId, kind: r.kind, ts: r.ts, result: r.result, ...(r.photoPath ? { photo_path: r.photoPath } : null) }),
+        await db.from("checks").upsert({
+          id: r.id,
+          device_id: r.deviceId,
+          kind: r.kind,
+          ts: r.ts,
+          result: r.result,
+          ...(r.photoPath ? { photo_path: r.photoPath } : null),
+          ...(r.overlayPath ? { overlay_path: r.overlayPath } : null),
+        }),
       );
     },
     async deleteChecks(deviceId) {
-      const rows = must(await db.from("checks").delete().eq("device_id", deviceId).select("photo_path")) as { photo_path: string | null }[];
-      return rows.flatMap((r) => (r.photo_path ? [r.photo_path] : []));
+      const rows = must(await db.from("checks").delete().eq("device_id", deviceId).select("photo_path, overlay_path")) as {
+        photo_path: string | null;
+        overlay_path: string | null;
+      }[];
+      return rows.flatMap((r) => [r.photo_path, r.overlay_path].filter((p): p is string => !!p));
     },
 
-    async putPhoto(path, jpeg) {
-      must(await db.storage.from(BUCKET).upload(path, jpeg, { contentType: "image/jpeg", upsert: true }));
+    async putPhoto(path, bytes, contentType) {
+      must(await db.storage.from(BUCKET).upload(path, bytes, { contentType, upsert: true }));
     },
     async signPhotos(paths, ttlSeconds) {
       const out = new Map<string, string>();

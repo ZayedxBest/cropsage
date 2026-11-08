@@ -11,13 +11,16 @@ import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
 import { Btn } from "@/components/ui/Button";
 import { buzz } from "@/lib/haptics";
 import { ErrorNote } from "@/components/scan/ErrorNote";
-import { weedCount } from "@/i18n/format";
+import { WEEDS, type WeedId } from "@/i18n/catalog";
+import type { StringKey } from "@/i18n";
+import { fill, weedCount } from "@/i18n/format";
+import { impactText } from "@/i18n/weedImpact";
 import { ApiError, findWeeds, type ApiErrorKind } from "@/lib/api";
 import { errorText } from "@/lib/errors";
 import { goHome } from "@/lib/nav";
 import { photoForScan } from "@/lib/photo";
 import { saveCheck } from "@/lib/sync";
-import type { Weed } from "@/lib/types";
+import type { Weed, WeedNote } from "@/lib/types";
 import { speak } from "@/lib/speech";
 import { useChecks } from "@/state/checks";
 import { toast, useSession } from "@/state/session";
@@ -38,14 +41,15 @@ const liveUp = { from: { opacity: 0, transform: [{ translateY: 16 }] }, to: { op
 
 /** `weeds()`: scan the field photo top to bottom, mark each weed, then list them. */
 export default function Weeds() {
-  const { c, t, rtl, z, reduceMotion } = useTheme();
+  const { c, t, rtl, z, reduceMotion, lang } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   // Opened from a saved check: no scan, no Save, no Retake (`S.backTo` + `S.noScan`).
   const { from, checkId } = useLocalSearchParams<{ from?: string; checkId?: string }>();
   const saved = useChecks((s) => (checkId ? s.checks.find((ch) => ch.id === checkId) : undefined));
   const noScan = !!from;
-  const savedWeeds = saved?.result?.kind === "field" ? saved.result.weeds : null;
+  const savedField = saved?.result?.kind === "field" ? saved.result : null;
+  const savedWeeds = savedField?.weeds ?? null;
 
   const [weeds, setWeeds] = useState<Weed[]>(() => savedWeeds ?? []);
   const [loading, setLoading] = useState(!noScan);
@@ -53,6 +57,8 @@ export default function Weeds() {
   const [popped, setPopped] = useState<boolean[]>(() => (savedWeeds ?? []).map(() => false));
   const [live, setLive] = useState(0);
   const [hi, setHi] = useState<number | null>(null);
+  const [notes, setNotes] = useState<WeedNote[]>(() => savedField?.notes ?? []);
+  const [otherNotes, setOtherNotes] = useState<string[]>(() => savedField?.otherNotes ?? []);
   const [error, setError] = useState<ApiErrorKind | null>(null);
   const [run, setRun] = useState(0);
   const scanId = useRef(0);
@@ -72,6 +78,8 @@ export default function Weeds() {
     setError(null);
     setLoading(true);
     setWeeds([]);
+    setNotes([]);
+    setOtherNotes([]);
     setSeen([]);
     setPopped([]);
     setLive(0);
@@ -82,10 +90,13 @@ export default function Weeds() {
     (async () => {
       try {
         const b64 = await photoForScan(useSession.getState().photo, "field");
-        useSession.setState({ photoB64: b64 });
-        const { weeds: found } = await findWeeds(b64);
+        useSession.setState({ photoB64: b64, overlayB64: null });
+        const { weeds: found, notes: n, otherNotes: other, overlay } = await findWeeds(b64);
         if (!isLive()) return;
+        useSession.setState({ overlayB64: overlay });
         setWeeds(found);
+        setNotes(n);
+        setOtherNotes(other);
         setSeen(found.map(() => false));
         setPopped(found.map(() => false));
         // weeds are found as the beam passes their middles (they arrive sorted top first)
@@ -130,8 +141,8 @@ export default function Weeds() {
   }, []);
 
   const save = () => {
-    const { photoB64, photo } = useSession.getState();
-    saveCheck({ kind: "field", weeds }, photoB64, !photo);
+    const { photoB64, photo, overlayB64 } = useSession.getState();
+    saveCheck({ kind: "field", weeds, notes, otherNotes }, photoB64, !photo, overlayB64);
     goHome();
     toast(t("saved"));
   };
@@ -231,7 +242,7 @@ export default function Weeds() {
                     >
                       <Text style={[styles.badgeText, { color: c.kInk }]}>{n + 1}</Text>
                     </Animated.View>
-                    <Text style={[styles.rowText, start(rtl), { color: white, fontSize: 18 * z }]}>{weedName(weeds[n]?.label ?? null, t)}</Text>
+                    <Text style={[styles.rowText, start(rtl), { color: white, fontSize: 18 * z }]}>{weedName(weeds[n]?.label ?? null, lang, t)}</Text>
                   </View>
                 </Animated.View>
               ))}
@@ -251,13 +262,15 @@ export default function Weeds() {
                 <WeedRow
                   key={i}
                   n={i + 1}
-                  name={weedName(w.label, t)}
+                  weed={w}
+                  name={weedName(w.label, lang, t)}
                   first={i === 0}
                   on={hi === i}
                   onPress={() => setHi((h) => (h === i ? null : i))}
                 />
               ))}
             </View>
+            <About notes={notes} otherNotes={otherNotes} hasImpact={weeds.some((w) => !!w.impact)} />
             {!from && (
               <Animated.View
                 style={[
@@ -277,28 +290,77 @@ export default function Weeds() {
   );
 }
 
-/** A weed's display name. The detector's classes have no names in the catalog yet, so it shows the design's placeholder. */
-function weedName(_label: string | null, t: (k: "weedName") => string) {
-  return t("weedName");
+/** A weed's name from the catalog; the design's placeholder for the mock and older checks. */
+function weedName(label: WeedId | null, lang: "en" | "ar", t: (k: "weedName") => string) {
+  return label && label in WEEDS ? WEEDS[label][lang] : t("weedName");
+}
+
+/** Under the name: the growth stage, then the impact sentence and its source (English marked until translated). */
+function WeedDetails({ weed }: { weed: Weed }) {
+  const { t, rtl, z, lang } = useTheme();
+  if (!weed.label || weed.stage === undefined) return null;
+  const stage = t(`stage_${weed.stage ?? "Uncertain"}` as StringKey);
+  const impact = weed.impact ? impactText(weed.label, weed.stage ?? "Uncertain", weed.impact.en, lang) : null;
+  const text = { color: "rgba(255,255,255,0.78)", fontSize: 15 * z, lineHeight: 21 * z };
+  return (
+    <View style={styles.details}>
+      <Text style={[styles.detail, start(rtl), text, { fontFamily: body[600] }]}>{stage}</Text>
+      {impact && weed.impact && (
+        <Text style={[styles.detail, start(rtl), text]}>
+          {/* An English sentence inside Arabic text: give it its own direction so it reads left to right. */}
+          <Text style={!impact.translated ? { writingDirection: "ltr" } : undefined}>{impact.text}</Text>
+          {!impact.translated && ` ${t("notTranslated")}`} {fill(t("sourceX"), { x: weed.impact.source })}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+/** "About this result": the weed service's warnings, never hidden. */
+function About({ notes, otherNotes, hasImpact }: { notes: WeedNote[]; otherNotes: string[]; hasImpact: boolean }) {
+  const { t, rtl, z, lang } = useTheme();
+  // The service always sends the impact note; it only means something when a weed has an impact sentence.
+  const shown = notes.filter((n) => n !== "impact_unreviewed" || hasImpact);
+  if (!shown.length && !otherNotes.length) return null;
+  const key: Record<WeedNote, StringKey> = { no_weeds_never: "aboutNoWeeds", impact_unreviewed: "aboutImpact" };
+  const lines = [
+    ...shown.map((n) => t(key[n])),
+    // Warnings we have no wording for yet come in English.
+    ...otherNotes.map((o) => (lang === "en" ? o : `${o} ${t("notTranslated")}`)),
+  ];
+  const text = { color: "rgba(255,255,255,0.72)", fontSize: 14 * z, lineHeight: 20 * z };
+  return (
+    <View style={styles.about} accessibilityRole="summary">
+      <Text style={[start(rtl), text, { fontFamily: body[600], color: "rgba(255,255,255,0.88)" }]}>{t("aboutResult")}</Text>
+      {lines.map((l, i) => (
+        <Text key={i} style={[start(rtl), text, { fontFamily: body[400] }]}>
+          {l}
+        </Text>
+      ))}
+    </View>
+  );
 }
 
 /** `.w-list button`: tap to highlight that weed on the photo. */
-function WeedRow({ n, name, first, on, onPress }: { n: number; name: string; first: boolean; on: boolean; onPress: () => void }) {
+function WeedRow({ n, weed, name, first, on, onPress }: { n: number; weed: Weed; name: string; first: boolean; on: boolean; onPress: () => void }) {
   const { c, t, rtl, z } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
-      accessibilityLabel={`${t("showWeed")} ${n}`}
+      accessibilityLabel={weed.label ? `${t("showWeed")} ${n}, ${name}` : `${t("showWeed")} ${n}`}
     >
-      <View style={[styles.wlRow, row(rtl), first && styles.firstRow, { minHeight: 58 * z }]}>
+      <View style={[styles.wlRow, row(rtl), first && styles.firstRow, { minHeight: 58 * z }, weed.label && weed.stage !== undefined && styles.tallRow]}>
         <View style={[styles.wlBadge, { backgroundColor: c.amber }]}>
           <Text style={[styles.badgeText, { color: c.kInk }]}>{n}</Text>
         </View>
-        <Text style={[styles.rowText, start(rtl), { color: on ? c.amber : c.kWhite, fontSize: 18 * z, fontFamily: on ? body[600] : body[400] }]}>
-          {name}
-        </Text>
+        <View style={styles.rowBody}>
+          <Text style={[styles.rowName, start(rtl), { color: on ? c.amber : c.kWhite, fontSize: 18 * z, fontFamily: on ? body[600] : body[400] }]}>
+            {name}
+          </Text>
+          <WeedDetails weed={weed} />
+        </View>
       </View>
     </Pressable>
   );
@@ -324,5 +386,12 @@ const styles = StyleSheet.create({
   firstRow: { borderTopWidth: 0 },
   wlBadge: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   rowText: { flex: 1, fontFamily: body[400] },
+  rowBody: { flex: 1 },
+  rowName: { fontFamily: body[400] },
+  // a row with a stage and impact under the name: badge at the top, not centred on the paragraph
+  tallRow: { alignItems: "flex-start", paddingTop: 12 },
+  details: { gap: 4, paddingTop: 4, paddingBottom: 12 },
+  detail: { fontFamily: body[400] },
+  about: { gap: 4, marginTop: 18 },
   actions: { gap: 10, marginTop: "auto", paddingTop: 24 },
 });

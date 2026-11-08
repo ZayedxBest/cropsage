@@ -95,6 +95,11 @@ export const en = {
   // ---- written for this step, need review ----
   offList: "We can’t check this plant yet", offListShort: "Other plant", offListSub: "For now we check {crops}. Show the plant to your agronomist.", offListPlant: "We think it’s {plant}.",
   pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",
+  // Weed service results (species names are in catalog.ts, impact sentences in weedImpact.ts).
+  stage_Vegetative: "Leafy, not yet flowering", stage_Flowering_Seeding: "Flowering or seeding", stage_Uncertain: "Growth stage not clear",
+  sourceX: "Source: {x}.", notTranslated: "(not translated yet)", aboutResult: "About this result",
+  aboutNoWeeds: "This check always names a weed, even in a clean field. Don’t use it to decide a field has no weeds.",
+  aboutImpact: "The notes on each weed come from university weed guides. They were checked by the model’s author, not by an agronomist.",
   // Development only (not in the design): shown when the server runs in mock mode.
   mockBadge: "MOCK",
 };

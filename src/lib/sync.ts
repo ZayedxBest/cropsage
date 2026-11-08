@@ -17,6 +17,7 @@ const fromRemote = (r: RemoteCheck): Check => ({
   result: r.result,
   photoUri: null,
   photoUrl: r.photoUrl,
+  overlayUrl: r.overlayUrl ?? null,
   synced: true,
 });
 
@@ -59,19 +60,21 @@ export function startSync() {
 async function uploadPending() {
   for (const c of useChecks.getState().checks.filter((x) => !x.synced && x.result)) {
     const photo = c.photoUri ? await readKeptPhoto(c.photoUri) : null;
-    await pushCheck({ id: c.id, ts: c.ts, result: c.result! }, photo);
+    const overlay = photo && c.overlayUri ? await readKeptPhoto(c.overlayUri) : null;
+    await pushCheck({ id: c.id, ts: c.ts, result: c.result! }, photo, overlay);
     useChecks.getState().markSynced(c.id);
   }
 }
 
-/** "Save": keep it on the phone right away, then send it to the server. */
-export async function saveCheck(result: CheckResult, photoB64: string | null, isSample: boolean) {
+/** "Save": keep it on the phone right away, then send it to the server (with a weed check's overlay). */
+export async function saveCheck(result: CheckResult, photoB64: string | null, isSample: boolean, overlayB64: string | null = null) {
   const id = randomUUID();
   const ts = Date.now();
-  // The sample photo isn't the farmer's: don't keep or upload it.
+  // The sample photo isn't the farmer's: don't keep or upload it, or its overlay.
   const photoUri = photoB64 && !isSample ? await keepPhoto(photoB64, id) : null;
-  useChecks.getState().add({ id, kind: result.kind, ts, result, photoUri, photoUrl: null, synced: false });
-  pushCheck({ id, ts, result }, photoUri ? photoB64 : null)
+  const overlayUri = photoUri && overlayB64 ? await keepPhoto(overlayB64, id, true) : null;
+  useChecks.getState().add({ id, kind: result.kind, ts, result, photoUri, photoUrl: null, overlayUri, overlayUrl: null, synced: false });
+  pushCheck({ id, ts, result }, photoUri ? photoB64 : null, overlayUri ? overlayB64 : null)
     .then(() => useChecks.getState().markSynced(id))
     .catch(() => {});
 }

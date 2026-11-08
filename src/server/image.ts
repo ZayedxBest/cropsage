@@ -78,3 +78,60 @@ function shrink(img: { width: number; height: number; data: Uint8Array }) {
   }
   return { width, height, data };
 }
+
+/** The overlay PNG is at most ~3 MB; a little room on top. */
+export const MAX_OVERLAY_BYTES = 4_000_000;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** Chunks that make up the picture. Everything else (text, dates, profiles, EXIF) is dropped. */
+const KEEP_CHUNKS = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
+
+/**
+ * The weed overlay as the phone sends it back on Save. It came from our weed service, but by then
+ * it is just bytes from a phone: check it is a well-formed PNG within limits, and rebuild it from
+ * its image chunks only, so no metadata or appended data is stored. (We can't decode and re-encode
+ * PNG here: there is no PNG decoder that runs on EAS Hosting without native code.)
+ */
+export function cleanOverlay(base64: string): Uint8Array {
+  let raw: Uint8Array;
+  try {
+    raw = fromBase64(base64.replace(/^data:[^,]+,/, ""));
+  } catch {
+    throw new HttpError(400, "Overlay is not valid base64");
+  }
+  if (raw.length > MAX_OVERLAY_BYTES) throw new HttpError(413, "Overlay is too large");
+  if (raw.length < 8 || PNG_SIGNATURE.some((b, i) => raw[i] !== b)) throw new HttpError(415, "Overlay must be a PNG");
+
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const parts: Uint8Array[] = [raw.subarray(0, 8)];
+  let pos = 8;
+  let first = true;
+  let ended = false;
+  while (pos + 12 <= raw.length) {
+    const len = view.getUint32(pos);
+    const type = String.fromCharCode(...raw.subarray(pos + 4, pos + 8));
+    const end = pos + 12 + len;
+    if (!/^[A-Za-z]{4}$/.test(type) || end > raw.length) break;
+    if (first && type !== "IHDR") break;
+    if (first) {
+      const w = view.getUint32(pos + 8);
+      const h = view.getUint32(pos + 12);
+      if (len !== 13 || w < 1 || h < 1 || w > 4096 || h > 4096) break;
+    }
+    first = false;
+    if (KEEP_CHUNKS.has(type)) parts.push(raw.subarray(pos, end));
+    pos = end;
+    if (type === "IEND") {
+      ended = true;
+      break;
+    }
+  }
+  if (!ended || parts.length < 3) throw new HttpError(415, "Overlay could not be read");
+
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) {
+    out.set(p, o);
+    o += p.length;
+  }
+  return out;
+}

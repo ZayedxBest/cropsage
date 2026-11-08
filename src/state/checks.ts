@@ -19,6 +19,9 @@ export type Check = {
   /** The photo kept on this phone, and the server's short-lived link to it. */
   photoUri: string | null;
   photoUrl: string | null;
+  /** Weed checks: the weed service's overlay kept on this phone, and the server's link to it. */
+  overlayUri?: string | null;
+  overlayUrl?: string | null;
   /** True once the server has it. */
   synced: boolean;
 };
@@ -47,7 +50,7 @@ export const useChecks = create<ChecksStore>()(
           const local = new Map(s.checks.map((c) => [c.id, c]));
           for (const r of remote) {
             const mine = local.get(r.id);
-            local.set(r.id, mine ? { ...mine, photoUrl: r.photoUrl, synced: true } : r);
+            local.set(r.id, mine ? { ...mine, photoUrl: r.photoUrl, overlayUrl: r.overlayUrl, synced: true } : r);
           }
           return { checks: [...local.values()].sort(byNewest) };
         }),

@@ -88,3 +88,39 @@ export const OTHER_PLANTS = {
 
 export type OtherPlantId = keyof typeof OTHER_PLANTS;
 export const OTHER_PLANT_IDS = Object.keys(OTHER_PLANTS) as [OtherPlantId, ...OtherPlantId[]];
+
+/**
+ * The 20 weed species our weed service knows (its GET /species), keyed by the service's own names.
+ * English names are the service's display names (its species_colors.csv). The Arabic names were
+ * written for this step and need review by a native-speaking agronomist.
+ */
+export const WEEDS = {
+  MorningGlory: { en: "Morning glory", ar: "مجد الصباح" },
+  Goosegrass: { en: "Goosegrass", ar: "عشب الإوز" },
+  "Creeping thistle": { en: "Creeping thistle", ar: "الشوك الزاحف" },
+  "Small geranium": { en: "Small geranium", ar: "إبرة الراعي الصغيرة" },
+  "German chamomile": { en: "German chamomile", ar: "البابونج الألماني" },
+  Ragweed: { en: "Ragweed", ar: "عشبة الرجيد" },
+  "Thorn apple": { en: "Thorn apple", ar: "الداتورة" },
+  Waterhemp: { en: "Waterhemp", ar: "القطيفة المائية" },
+  SpottedSpurge: { en: "Spotted spurge", ar: "اللبين المبقّع" },
+  Carpetweed: { en: "Carpetweed", ar: "المولوجو" },
+  "White goosefoot": { en: "White goosefoot", ar: "السرمق الأبيض" },
+  "Hybrid goosefoot": { en: "Hybrid goosefoot", ar: "السرمق الهجين" },
+  "Cockspur grass": { en: "Cockspur grass", ar: "الدنيبة" },
+  "Red-root amaranth": { en: "Red-root amaranth", ar: "القطيفة حمراء الجذر" },
+  "Benghal Dayflower": { en: "Benghal dayflower", ar: "الكوميلينا البنغالية" },
+  Burclover: { en: "Burclover", ar: "النفل الشوكي" },
+  Rice_Sedge: { en: "Rice sedge", ar: "سعد الأرز" },
+  Common_Mallow: { en: "Common mallow", ar: "الخبيزة" },
+  Congress_Grass: { en: "Congress grass", ar: "البارثينيوم" },
+  Horse_Purslane: { en: "Horse purslane", ar: "رجلة الخيل" },
+} as const satisfies Record<string, { en: string; ar: string }>;
+
+export type WeedId = keyof typeof WEEDS;
+export const WEED_IDS = Object.keys(WEEDS) as [WeedId, ...WeedId[]];
+export const isWeedId = (v: string): v is WeedId => v in WEEDS;
+
+/** The weed service's growth stages. Their names on screen are in en.ts / ar.ts (stage_<id>). */
+export const WEED_STAGES = ["Vegetative", "Flowering_Seeding", "Uncertain"] as const;
+export type WeedStage = (typeof WEED_STAGES)[number];

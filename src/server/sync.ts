@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { DISEASE_IDS, OTHER_PLANT_IDS } from "@/i18n/catalog";
+import { DISEASE_IDS, OTHER_PLANT_IDS, WEED_IDS, WEED_STAGES } from "@/i18n/catalog";
 import { HttpError } from "./http";
 import type { CleanImage } from "./image";
 import { getStore } from "./store";
@@ -45,7 +45,22 @@ const LeafResult = z.object({
 });
 const FieldResult = z.object({
   kind: z.literal("field"),
-  weeds: z.array(z.object({ label: z.string().max(60).nullable(), x: z.number(), y: z.number(), w: z.number(), h: z.number() })).max(12),
+  weeds: z
+    .array(
+      z.object({
+        // null: the design's placeholder weeds (mock), and checks saved before the weed service.
+        label: z.enum(WEED_IDS).nullable(),
+        stage: z.enum(WEED_STAGES).nullable().optional(),
+        impact: z.object({ en: Text, source: z.string().max(200) }).nullable().optional(),
+        x: z.number(),
+        y: z.number(),
+        w: z.number(),
+        h: z.number(),
+      }),
+    )
+    .max(12),
+  notes: z.array(z.enum(["no_weeds_never", "impact_unreviewed"])).max(5).optional(),
+  otherNotes: z.array(z.string().max(300)).max(5).optional(),
 });
 
 export const CheckInput = z.object({
@@ -64,12 +79,18 @@ export async function loadAll(deviceId: string) {
   const store = getStore();
   const [profile, rows] = await Promise.all([store.getProfile(deviceId), store.listChecks(deviceId)]);
   const urls = await store.signPhotos(
-    rows.flatMap((r) => (r.photoPath ? [r.photoPath] : [])),
+    rows.flatMap((r) => [r.photoPath, r.overlayPath].filter((p): p is string => !!p)),
     PHOTO_URL_TTL,
   );
   return {
     profile: profile ? { ...profile.data, updatedAt: profile.updatedAt } : null,
-    checks: rows.map((r) => ({ id: r.id, ts: r.ts, result: r.result, photoUrl: r.photoPath ? (urls.get(r.photoPath) ?? null) : null })),
+    checks: rows.map((r) => ({
+      id: r.id,
+      ts: r.ts,
+      result: r.result,
+      photoUrl: r.photoPath ? (urls.get(r.photoPath) ?? null) : null,
+      overlayUrl: r.overlayPath ? (urls.get(r.overlayPath) ?? null) : null,
+    })),
   };
 }
 
@@ -77,8 +98,11 @@ export async function saveProfile(deviceId: string, profile: Profile) {
   await getStore().putProfile(deviceId, profile);
 }
 
-/** Save one check, storing its cleaned photo first. Saving the same id again replaces it. */
-export async function saveCheck(deviceId: string, check: Check, photo: CleanImage | null) {
+/**
+ * Save one check, storing its cleaned photo first (and, for a weed check, the weed service's
+ * overlay of the plant masks). Saving the same id again replaces it.
+ */
+export async function saveCheck(deviceId: string, check: Check, photo: CleanImage | null, overlay: Uint8Array | null = null) {
   const store = getStore();
   // A check id belongs to exactly one device; refuse to overwrite someone else's.
   const owner = await store.checkOwner(check.id);
@@ -87,9 +111,14 @@ export async function saveCheck(deviceId: string, check: Check, photo: CleanImag
   let photoPath: string | null = null;
   if (photo) {
     photoPath = `${deviceId}/${check.id}.jpg`;
-    await store.putPhoto(photoPath, photo.bytes);
+    await store.putPhoto(photoPath, photo.bytes, "image/jpeg");
   }
-  await store.upsertCheck({ id: check.id, deviceId, kind: check.result.kind, ts: check.ts, result: check.result, photoPath });
+  let overlayPath: string | null = null;
+  if (overlay && photo && check.result.kind === "field") {
+    overlayPath = `${deviceId}/${check.id}.overlay.png`;
+    await store.putPhoto(overlayPath, overlay, "image/png");
+  }
+  await store.upsertCheck({ id: check.id, deviceId, kind: check.result.kind, ts: check.ts, result: check.result, photoPath, overlayPath });
 }
 
 /** "Clear my checks": remove every check and its photo for this device. */

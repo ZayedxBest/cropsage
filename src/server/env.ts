@@ -70,7 +70,7 @@ export function assertNoPublicSecrets() {
 }
 
 export const env = {
-  /** MOCK_AI=1: the base model, experts, judge and weed detector return canned answers. No GPU server needed. */
+  /** MOCK_AI=1: the base model, experts and judge return canned answers. No GPU server needed. Weeds: see mockWeeds. */
   mockAi: () => flag(process.env.MOCK_AI),
   /** MOCK_STORAGE=1: keep devices, checks and photos in server memory instead of Supabase. Development only. */
   mockStorage: () => flag(process.env.MOCK_STORAGE),
@@ -78,22 +78,46 @@ export const env = {
   hosted,
   /** Our first-answer service isn't connected yet: in hosted test mode Sprout's model stands in (temporary). */
   firstAnswerFromExpert: () => !flag(process.env.MOCK_AI) && hosted() && !process.env.BASE_MODEL_URL,
-  /** Weeds stay mocked until our detector is connected (MOCK_AI, or hosted mode without WEEDS_MODEL_URL). */
-  mockWeeds: () => flag(process.env.MOCK_AI) || (hosted() && !process.env.WEEDS_MODEL_URL),
+  /**
+   * Weeds are real as soon as WEEDS_URL points at our weed service, even with MOCK_AI=1.
+   * Without it, or with MOCK_WEEDS=1, the design's three placeholder weeds stand in (never a VLM).
+   */
+  mockWeeds: () => !process.env.WEEDS_URL || flag(process.env.MOCK_WEEDS),
   /** What is mocked right now, sent to the app for the development MOCK badge. */
   mockedParts: () =>
     [
       flag(process.env.MOCK_AI) && "ai",
-      !flag(process.env.MOCK_AI) && hosted() && !process.env.WEEDS_MODEL_URL && "weeds",
+      (!process.env.WEEDS_URL || flag(process.env.MOCK_WEEDS)) && "weeds",
       flag(process.env.MOCK_STORAGE) && "storage",
     ].filter((p): p is string => !!p),
 
   /** The first-answer service (DINOv2 + DINOv3 + CLIP, prototype head on the catalog classes). */
   baseModelUrl: () => need("BASE_MODEL_URL", process.env.BASE_MODEL_URL).replace(/\/+$/, ""),
   baseModelKey: () => process.env.BASE_MODEL_KEY || undefined,
-  /** The weed detection service. */
-  weedsModelUrl: () => need("WEEDS_MODEL_URL", process.env.WEEDS_MODEL_URL).replace(/\/+$/, ""),
-  weedsModelKey: () => process.env.WEEDS_MODEL_KEY || undefined,
+  /**
+   * Our weed service (weed-vlm-service, contract v1). It has no authentication or TLS of its own, so
+   * only this backend calls it: on this machine over plain http, anywhere else over https through a
+   * reverse proxy, which can check WEEDS_KEY (sent as a Bearer token; the service itself ignores it).
+   */
+  weedsUrl: () => {
+    const url = need("WEEDS_URL", process.env.WEEDS_URL).replace(/\/+$/, "");
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      throw new ConfigError("WEEDS_URL is not a URL");
+    }
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+      throw new ConfigError("WEEDS_URL must be https unless it is on this machine (the weed service has no TLS)");
+    }
+    return url;
+  },
+  weedsKey: () => process.env.WEEDS_KEY || undefined,
+  /** One weed photo, not counting the wait in our queue. CPU takes 15-30 s; long photos queue behind each other. */
+  weedsTimeoutMs: () => Number(process.env.WEEDS_TIMEOUT_MS) || 150_000,
+  /** Photos waiting for the weed service before we answer "busy" instead of queueing more. */
+  weedsQueueMax: () => Number(process.env.WEEDS_QUEUE_MAX) || 8,
 
   /** The three voting experts and the non-voting judge, each served by vLLM. */
   experts: {

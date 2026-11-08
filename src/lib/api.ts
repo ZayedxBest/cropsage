@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 
 import { useSession } from "@/state/session";
 
-import type { CheckResult, DebateEvent, FirstAnswer, Weed } from "./types";
+import type { CheckResult, DebateEvent, FirstAnswer, WeedScan } from "./types";
 
 /**
  * The app's only way to reach the server. In development the API routes run on the Expo dev server;
@@ -103,7 +103,7 @@ export async function diagnose(image: string, lang: "en" | "ar"): Promise<FirstA
   return (await call("/api/diagnose", { method: "POST", body: JSON.stringify({ image, lang }) })).json();
 }
 
-export async function findWeeds(image: string): Promise<{ weeds: Weed[] }> {
+export async function findWeeds(image: string): Promise<WeedScan> {
   return (await call("/api/weeds", { method: "POST", body: JSON.stringify({ image }) })).json();
 }
 
@@ -173,7 +173,7 @@ export async function debate(image: string, lang: "en" | "ar", first: FirstAnswe
 
 // ---- sync ----
 
-export type RemoteCheck = { id: string; ts: number; result: CheckResult; photoUrl: string | null };
+export type RemoteCheck = { id: string; ts: number; result: CheckResult; photoUrl: string | null; overlayUrl?: string | null };
 export type RemoteData = { profile: (Record<string, unknown> & { updatedAt: string }) | null; checks: RemoteCheck[] };
 
 export async function pullAll(): Promise<RemoteData> {
@@ -184,8 +184,8 @@ export async function pushProfile(profile: Record<string, unknown>) {
   await call("/api/profile", { method: "PUT", body: JSON.stringify({ profile }) });
 }
 
-export async function pushCheck(check: { id: string; ts: number; result: CheckResult }, photo: string | null) {
-  await call("/api/checks", { method: "POST", body: JSON.stringify({ check, photo }) });
+export async function pushCheck(check: { id: string; ts: number; result: CheckResult }, photo: string | null, overlay: string | null = null) {
+  await call("/api/checks", { method: "POST", body: JSON.stringify({ check, photo, overlay }) });
 }
 
 export async function clearRemoteChecks() {

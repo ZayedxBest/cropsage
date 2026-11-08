@@ -51,20 +51,21 @@ export function memoryStore(): Store {
     },
     async upsertCheck(row) {
       const prev = checks.get(row.id);
-      checks.set(row.id, { ...row, photoPath: row.photoPath ?? prev?.photoPath ?? null });
+      checks.set(row.id, { ...row, photoPath: row.photoPath ?? prev?.photoPath ?? null, overlayPath: row.overlayPath ?? prev?.overlayPath ?? null });
     },
     async deleteChecks(deviceId) {
       const paths: string[] = [];
       for (const [id, c] of checks) {
         if (c.deviceId !== deviceId) continue;
         if (c.photoPath) paths.push(c.photoPath);
+        if (c.overlayPath) paths.push(c.overlayPath);
         checks.delete(id);
       }
       return paths;
     },
 
-    async putPhoto(path, jpeg) {
-      photos.set(path, jpeg);
+    async putPhoto(path, bytes) {
+      photos.set(path, bytes);
     },
     // Mock mode has no file server, so photos come back inline. They are still only sent to their owner.
     async signPhotos(paths) {
@@ -74,7 +75,7 @@ export function memoryStore(): Store {
         if (!bytes) continue;
         let bin = "";
         for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        out.set(p, `data:image/jpeg;base64,${btoa(bin)}`);
+        out.set(p, `data:${p.endsWith(".png") ? "image/png" : "image/jpeg"};base64,${btoa(bin)}`);
       }
       return out;
     },

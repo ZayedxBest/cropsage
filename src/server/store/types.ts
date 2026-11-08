@@ -5,6 +5,8 @@ export type CheckRow = {
   ts: number;
   result: Record<string, unknown>;
   photoPath: string | null;
+  /** Weed checks: the weed service's overlay of the plant masks (PNG). */
+  overlayPath: string | null;
 };
 
 /** A debate's progress, saved so any server instance can serve a reconnecting phone. */
@@ -24,10 +26,10 @@ export interface Store {
   listChecks(deviceId: string): Promise<CheckRow[]>;
   checkOwner(checkId: string): Promise<string | null>;
   upsertCheck(row: CheckRow): Promise<void>;
-  /** Deletes every check for the device and returns their photo paths. */
+  /** Deletes every check for the device and returns their photo and overlay paths. */
   deleteChecks(deviceId: string): Promise<string[]>;
 
-  putPhoto(path: string, jpeg: Uint8Array): Promise<void>;
+  putPhoto(path: string, bytes: Uint8Array, contentType: "image/jpeg" | "image/png"): Promise<void>;
   /** Short-lived links to private photos. */
   signPhotos(paths: string[], ttlSeconds: number): Promise<Map<string, string>>;
   removePhotos(paths: string[]): Promise<void>;
