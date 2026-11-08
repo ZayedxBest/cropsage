@@ -94,7 +94,7 @@ export const en = {
 
   // ---- written for this step, need review ----
   offList: "We can’t check this plant yet", offListShort: "Other plant", offListSub: "For now we check {crops}. Show the plant to your agronomist.", offListPlant: "We think it’s {plant}.",
-  pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "Your crop row looks clean.",
+  pullOut1: "Pull out 1 weed", nWeeds1: "1 weed in your field", pullOut2: "Pull out 2 weeds", nWeeds2: "2 weeds in your field", pullOutMany: "Pull out {n} weeds", nWeedsMany: "{n} weeds in your field", noWeeds: "No weeds found", noWeedsSub: "No weeds found in this photo.",
   // Weed service results (species names are in catalog.ts, impact sentences in weedImpact.ts).
   stage_Vegetative: "Leafy, not yet flowering", stage_Flowering_Seeding: "Flowering or seeding", stage_Uncertain: "Growth stage not clear",
   sourceX: "Source: {x}.", notTranslated: "(not translated yet)", aboutResult: "About this result",

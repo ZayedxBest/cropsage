@@ -51,8 +51,8 @@ export type Weed = {
 };
 /** What the weed service's warnings say, shown under "About this result". */
 export type WeedNote = "no_weeds_never" | "impact_unreviewed";
-/** POST /api/weeds. overlay: base64 PNG of the plant masks, sent back on Save to be stored. */
-export type WeedScan = { weeds: Weed[]; notes: WeedNote[]; otherNotes: string[]; overlay: string | null };
+/** POST /api/weeds. overlayId: the plant-mask overlay kept on the server for 30 minutes; Save stores it. */
+export type WeedScan = { weeds: Weed[]; notes: WeedNote[]; otherNotes: string[]; overlayId: string | null };
 
 /** What a saved check holds (also what the server stores). */
 export type LeafResult = { kind: "leaf"; first: FirstAnswer; opinions: Opinion[]; verdict: Verdict };

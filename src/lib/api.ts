@@ -184,8 +184,8 @@ export async function pushProfile(profile: Record<string, unknown>) {
   await call("/api/profile", { method: "PUT", body: JSON.stringify({ profile }) });
 }
 
-export async function pushCheck(check: { id: string; ts: number; result: CheckResult }, photo: string | null, overlay: string | null = null) {
-  await call("/api/checks", { method: "POST", body: JSON.stringify({ check, photo, overlay }) });
+export async function pushCheck(check: { id: string; ts: number; result: CheckResult }, photo: string | null, overlayId: string | null = null) {
+  await call("/api/checks", { method: "POST", body: JSON.stringify({ check, photo, overlayId }) });
 }
 
 export async function clearRemoteChecks() {

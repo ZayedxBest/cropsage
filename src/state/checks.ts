@@ -19,8 +19,8 @@ export type Check = {
   /** The photo kept on this phone, and the server's short-lived link to it. */
   photoUri: string | null;
   photoUrl: string | null;
-  /** Weed checks: the weed service's overlay kept on this phone, and the server's link to it. */
-  overlayUri?: string | null;
+  /** Weed checks: the id of the overlay the server keeps until this check is uploaded, then the server's link to it. */
+  overlayId?: string | null;
   overlayUrl?: string | null;
   /** True once the server has it. */
   synced: boolean;

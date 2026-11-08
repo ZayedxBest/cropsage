@@ -12,6 +12,7 @@ export function memoryStore(): Store {
   const photos = new Map<string, Uint8Array>();
   const counters = new Map<string, { count: number; start: number }>();
   const debates = new Map<string, DebateRow & { updatedAt: number }>();
+  const pending = new Map<string, { deviceId: string; created: number; png: Uint8Array }>();
 
   const live = (key: string, windowSeconds: number) => {
     const c = counters.get(key);
@@ -81,6 +82,22 @@ export function memoryStore(): Store {
     },
     async removePhotos(paths) {
       for (const p of paths) photos.delete(p);
+    },
+
+    async putPendingOverlay(id, deviceId, png) {
+      pending.set(id, { deviceId, created: Date.now(), png });
+    },
+    async claimPendingOverlay(id, deviceId, notBefore, toPath) {
+      const p = pending.get(id);
+      if (!p || p.deviceId !== deviceId || p.created < notBefore.getTime()) return false;
+      pending.delete(id);
+      photos.set(toPath, p.png);
+      return true;
+    },
+    async prunePendingOverlays(which) {
+      for (const [id, p] of pending) {
+        if ("before" in which ? p.created < which.before.getTime() : p.deviceId === which.deviceId) pending.delete(id);
+      }
     },
 
     async saveDebate(r) {

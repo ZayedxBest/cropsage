@@ -3,6 +3,7 @@ import { z } from "zod/v4";
 import { DISEASE_IDS, OTHER_PLANT_IDS, WEED_IDS, WEED_STAGES } from "@/i18n/catalog";
 import { HttpError } from "./http";
 import type { CleanImage } from "./image";
+import { claimOverlay } from "./overlays";
 import { getStore } from "./store";
 
 /** Profile as the app stores it (`src/state/profile.ts`). */
@@ -100,9 +101,9 @@ export async function saveProfile(deviceId: string, profile: Profile) {
 
 /**
  * Save one check, storing its cleaned photo first (and, for a weed check, the weed service's
- * overlay of the plant masks). Saving the same id again replaces it.
+ * overlay of the plant masks, kept on the server since /api/weeds). Saving the same id again replaces it.
  */
-export async function saveCheck(deviceId: string, check: Check, photo: CleanImage | null, overlay: Uint8Array | null = null) {
+export async function saveCheck(deviceId: string, check: Check, photo: CleanImage | null, overlayId: string | null = null) {
   const store = getStore();
   // A check id belongs to exactly one device; refuse to overwrite someone else's.
   const owner = await store.checkOwner(check.id);
@@ -113,11 +114,8 @@ export async function saveCheck(deviceId: string, check: Check, photo: CleanImag
     photoPath = `${deviceId}/${check.id}.jpg`;
     await store.putPhoto(photoPath, photo.bytes, "image/jpeg");
   }
-  let overlayPath: string | null = null;
-  if (overlay && photo && check.result.kind === "field") {
-    overlayPath = `${deviceId}/${check.id}.overlay.png`;
-    await store.putPhoto(overlayPath, overlay, "image/png");
-  }
+  // Only with the farmer's own photo: the sample photo isn't stored, so neither is its overlay.
+  const overlayPath = overlayId && photo && check.result.kind === "field" ? await claimOverlay(deviceId, overlayId, check.id) : null;
   await store.upsertCheck({ id: check.id, deviceId, kind: check.result.kind, ts: check.ts, result: check.result, photoPath, overlayPath });
 }
 
@@ -125,4 +123,5 @@ export async function saveCheck(deviceId: string, check: Check, photo: CleanImag
 export async function clearChecks(deviceId: string) {
   const store = getStore();
   await store.removePhotos(await store.deleteChecks(deviceId));
+  await store.prunePendingOverlays({ deviceId });
 }

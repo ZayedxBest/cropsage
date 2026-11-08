@@ -14,8 +14,8 @@ type SessionStore = {
   photo: string | null;
   /** The same photo shrunk and re-encoded as base64 JPEG, ready to send (sample photo included). */
   photoB64: string | null;
-  /** The weed service's overlay for the current field photo (base64 PNG), kept with the check on Save. */
-  overlayB64: string | null;
+  /** The id of the weed overlay the server keeps for the current field photo, stored with the check on Save. */
+  overlayId: string | null;
   /** The base model's first answer for the current photo. */
   first: import("@/lib/types").FirstAnswer | null;
   iris: IrisOrigin | null;
@@ -41,7 +41,7 @@ export const useSession = create<SessionStore>()((set) => ({
   mode: "leaf",
   photo: null,
   photoB64: null,
-  overlayB64: null,
+  overlayId: null,
   first: null,
   iris: null,
   toast: null,
@@ -51,7 +51,7 @@ export const useSession = create<SessionStore>()((set) => ({
   setHomeMode: (homeMode) => set({ homeMode }),
   setPending: (pending) => set({ pending }),
   setMode: (mode) => set({ mode }),
-  setPhoto: (photo) => set({ photo, photoB64: null, overlayB64: null, first: null }),
+  setPhoto: (photo) => set({ photo, photoB64: null, overlayId: null, first: null }),
   startIris: (x, y) => set({ iris: { x, y, key: Date.now() } }),
   clearIris: () => set({ iris: null }),
   setSplashShown: () => set({ splashShown: true }),

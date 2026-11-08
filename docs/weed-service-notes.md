@@ -18,7 +18,8 @@ are for its owner to decide on. CropSage calls `POST /describe?include=analysis`
 ## Contract and answers
 
 4. **The overlay is large.** `overlay_png_base64` is 0.3-1.7 MB of base64 for our photos (up to 3 MB
-   per the docs). We send it to the phone and back on Save. Options that would help: a
+   per the docs). We keep it in our storage (30 minutes until Save, then with the check), so its size
+   is storage and backend bandwidth for every scan, saved or not. Options that would help: a
    `?overlay=jpeg` choice (a photo with tinted masks compresses much better as JPEG), an
    `overlay_max_side` parameter, or `?overlay=none` when the caller does not need it.
 5. **Plant check result for `/describe` without `include=analysis`.** `legend` is the only filtered

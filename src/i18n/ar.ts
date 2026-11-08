@@ -96,7 +96,7 @@ export const ar: Strings = {
 
   // ---- written for this step, need review ----
   offList: "لا نفحص هذه النبتة بعد", offListShort: "نبتة أخرى", offListSub: "حالياً نفحص {crops}. اعرض النبتة على المهندس الزراعي.", offListPlant: "نعتقد أنها نبتة {plant}.",
-  pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", mockBadge: "MOCK", noWeedsSub: "صف المحصول يبدو نظيفاً.",
+  pullOut1: "اقلع عشبة ضارة واحدة", nWeeds1: "عشبة ضارة واحدة في حقلك", pullOut2: "اقلع عشبتين ضارتين", nWeeds2: "عشبتان ضارتان في حقلك", pullOutMany: "اقلع {n} عشبة ضارة", nWeedsMany: "{n} عشبة ضارة في حقلك", noWeeds: "لم نجد أعشاباً ضارة", mockBadge: "MOCK", noWeedsSub: "لم نجد أعشاباً ضارة في هذه الصورة.",
   stage_Vegetative: "أوراق فقط، لم تُزهر بعد", stage_Flowering_Seeding: "في مرحلة الإزهار أو تكوين البذور", stage_Uncertain: "مرحلة النمو غير واضحة",
   sourceX: "المصدر: {x}.", notTranslated: "(لم تُترجم بعد)", aboutResult: "عن هذه النتيجة",
   aboutNoWeeds: "هذا الفحص يذكر عشبة دائماً، حتى في حقل نظيف. لا تعتمد عليه لتقرر أن حقلك خالٍ من الأعشاب.",

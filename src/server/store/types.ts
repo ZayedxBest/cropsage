@@ -34,6 +34,16 @@ export interface Store {
   signPhotos(paths: string[], ttlSeconds: number): Promise<Map<string, string>>;
   removePhotos(paths: string[]): Promise<void>;
 
+  /** A weed overlay waiting for Save, at `pending/<device_id>/<id>.png`. */
+  putPendingOverlay(id: string, deviceId: string, png: Uint8Array): Promise<void>;
+  /**
+   * Takes this device's pending overlay if it was made after `notBefore`, and moves it to `toPath`.
+   * False if there is none (wrong device, expired, already taken).
+   */
+  claimPendingOverlay(id: string, deviceId: string, notBefore: Date, toPath: string): Promise<boolean>;
+  /** Removes pending overlays made before `before`, or every one of a device's. */
+  prunePendingOverlays(which: { before: Date } | { deviceId: string }): Promise<void>;
+
   /** Creates or replaces the debate's saved progress. */
   saveDebate(row: DebateRow): Promise<void>;
   getDebate(id: string): Promise<(DebateRow & { updatedAt: number }) | null>;

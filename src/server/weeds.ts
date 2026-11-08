@@ -65,7 +65,7 @@ export type WeedScan = {
   notes: WeedNote[];
   /** Warnings we have no wording for yet: shown as the service wrote them (English). */
   otherNotes: string[];
-  /** Base64 PNG of the photo with the plant masks; null when mocked or missing. */
+  /** Base64 PNG of the photo with the plant masks; null when mocked or missing. Kept on the server, never sent to the phone. */
   overlay: string | null;
 };
 

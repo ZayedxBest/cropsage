@@ -90,10 +90,10 @@ export default function Weeds() {
     (async () => {
       try {
         const b64 = await photoForScan(useSession.getState().photo, "field");
-        useSession.setState({ photoB64: b64, overlayB64: null });
-        const { weeds: found, notes: n, otherNotes: other, overlay } = await findWeeds(b64);
+        useSession.setState({ photoB64: b64, overlayId: null });
+        const { weeds: found, notes: n, otherNotes: other, overlayId } = await findWeeds(b64);
         if (!isLive()) return;
-        useSession.setState({ overlayB64: overlay });
+        useSession.setState({ overlayId });
         setWeeds(found);
         setNotes(n);
         setOtherNotes(other);
@@ -141,8 +141,8 @@ export default function Weeds() {
   }, []);
 
   const save = () => {
-    const { photoB64, photo, overlayB64 } = useSession.getState();
-    saveCheck({ kind: "field", weeds, notes, otherNotes }, photoB64, !photo, overlayB64);
+    const { photoB64, photo, overlayId } = useSession.getState();
+    saveCheck({ kind: "field", weeds, notes, otherNotes }, photoB64, !photo, overlayId);
     goHome();
     toast(t("saved"));
   };

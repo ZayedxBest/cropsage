@@ -4,6 +4,7 @@ import { env } from "../env";
 import type { CheckRow, Store } from "./types";
 
 const BUCKET = "check-photos";
+const pendingPath = (deviceId: string, id: string) => `pending/${deviceId}/${id}.png`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Throw on a Supabase error so routes return a 500 instead of half-written data. */
@@ -98,6 +99,30 @@ export function supabaseStore(): Store {
     },
     async removePhotos(paths) {
       if (paths.length) must(await db.storage.from(BUCKET).remove(paths));
+    },
+
+    async putPendingOverlay(id, deviceId, png) {
+      must(await db.storage.from(BUCKET).upload(pendingPath(deviceId, id), png, { contentType: "image/png", upsert: false }));
+      must(await db.from("pending_overlays").insert({ id, device_id: deviceId }));
+    },
+    async claimPendingOverlay(id, deviceId, notBefore, toPath) {
+      if (!UUID.test(id)) return false;
+      // Deleting the row is the claim: only one save can take it.
+      const rows = must(
+        await db.from("pending_overlays").delete().eq("id", id).eq("device_id", deviceId).gte("created_at", notBefore.toISOString()).select("id"),
+      ) as { id: string }[];
+      if (!rows.length) return false;
+      must(await db.storage.from(BUCKET).move(pendingPath(deviceId, id), toPath));
+      return true;
+    },
+    async prunePendingOverlays(which) {
+      let q = db.from("pending_overlays").select("id, device_id").limit(500);
+      q = "before" in which ? q.lt("created_at", which.before.toISOString()) : q.eq("device_id", which.deviceId);
+      const rows = must(await q) as { id: string; device_id: string }[];
+      if (!rows.length) return;
+      // Files first: a row without its file is harmless, a file without its row would never be removed.
+      must(await db.storage.from(BUCKET).remove(rows.map((r) => pendingPath(r.device_id, r.id))));
+      must(await db.from("pending_overlays").delete().in("id", rows.map((r) => r.id)));
     },
 
     async saveDebate(r) {
