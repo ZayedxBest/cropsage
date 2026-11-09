@@ -41,8 +41,13 @@ are for its owner to decide on. CropSage calls `POST /describe?include=analysis`
 
 ## Operations
 
-10. **CPU timing.** On the `cpu` profile we measured 6-57 s per photo (25 s for an 800x600 photo with a
-    cold model). The 120 s model timeout inside the service is fine; we use 150 s on our side.
+10. **Timing.** On photos the model had not seen: 22-32 s per photo on the `cpu` profile (12-thread
+    i5-12450H), 11-13 s on `gpu` with a GTX 1650 (4 GB). The 4 GB card can't hold everything with
+    `-ngl 99 -c 4096` (the model then spills into shared memory and the first photo took ~100 s); we run
+    24 layers on the GPU with `-c 2048` through our override, as fast as all layers since the card is busy
+    reading the image either way. The first photo after a container start also took ~110 s while CUDA
+    compiled kernels; a volume for `CUDA_CACHE_PATH` makes that one-time. Both could go in the service's
+    compose file. Note that the 120 s model timeout inside the service is close to that first-photo wait.
 11. **One photo at a time.** The service does not say it is busy; queued requests just wait. A
     `/health` field such as `"busy": true` or a queue length would let callers show "busy" instead of
     waiting. CropSage queues its own calls and answers "busy" past 8 waiting photos.

@@ -13,3 +13,23 @@ services:
   app:
     ports: !override
       - "127.0.0.1:8000:8000"
+
+  # GPU profile tuned for a 4 GB card (our GTX 1650). The model's settings that affect its answers
+  # (image token limits, chat template) are kept exactly as in the service's compose.yaml; only where
+  # it runs and how much memory it reserves change:
+  # - WEED_GPU_LAYERS: model layers on the GPU (of 36). 24 measured as fast as 30 or all of them, since the
+  #   card is busy reading the image either way, and leaves ~850 MB free. Lower it if it runs out of memory.
+  # - WEED_CTX: context size. A weed prompt is at most ~650 tokens (600 image tokens + text) plus a
+  #   ~40-token answer, so 2048 leaves plenty of room and needs a quarter of the memory of 4096.
+  llm-gpu:
+    command: ["-m", "/models/${LLM_MODEL:-weed_vlm_v1-Q4_K_M.gguf}", "--mmproj", "/models/mmproj-weed_vlm_v1-F16.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "${WEED_CTX:-2048}", "-np", "1", "--jinja", "--image-min-tokens", "64", "--image-max-tokens", "600", "-ngl", "${WEED_GPU_LAYERS:-24}"]
+    # CUDA compiles its kernels for the card on the first photo (90-105 s on the GTX 1650). Keeping
+    # that cache in a volume makes it a one-time wait instead of one per container start.
+    environment:
+      CUDA_CACHE_PATH: /cuda-cache
+      CUDA_CACHE_MAXSIZE: "4294967296"
+    volumes:
+      - cuda-cache:/cuda-cache
+
+volumes:
+  cuda-cache:

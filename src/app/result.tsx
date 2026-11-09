@@ -10,6 +10,7 @@ import { ScanLayer } from "@/components/scan/ScanLayer";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Fine, Lead, Meta, Verdict } from "@/components/scan/Verdict";
 import { ScanSteps, type StepState } from "@/components/ScanSteps";
+import { RunningSquad } from "@/components/scan/RunningSquad";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
 import { Btn } from "@/components/ui/Button";
 import { Sheet, SheetP, SheetTitle } from "@/components/ui/Sheet";
@@ -186,7 +187,7 @@ export default function Result() {
                 { label: t("stepMatch"), state: steps[1] },
               ]}
             />
-            {error && <ErrorNote message={errorText(error, t)} color={c.ink} onRetry={scan} />}
+            {error ? <ErrorNote message={errorText(error, t)} color={c.ink} onRetry={scan} /> : <RunningSquad />}
           </Verdict>
         ) : answer?.recognized ? (
           <Verdict tone="amber" fill rise>

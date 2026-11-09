@@ -5,6 +5,7 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScanLayer } from "@/components/scan/ScanLayer";
+import { RunningSquad } from "@/components/scan/RunningSquad";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
@@ -247,7 +248,7 @@ export default function Weeds() {
                 </Animated.View>
               ))}
             </View>
-            {error && <ErrorNote message={errorText(error, t)} color={white} onRetry={scan} />}
+            {error ? <ErrorNote message={errorText(error, t)} color={white} onRetry={scan} /> : <RunningSquad dark />}
           </Verdict>
         ) : (
           <Verdict tone="soil" fill rise={noScan}>

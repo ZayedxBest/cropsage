@@ -31,14 +31,18 @@ hf auth login                              # a Hugging Face read token
 bash scripts/download_models.sh            # ~3.5 GB of model files into ./models
 ```
 
-Start it, bound to 127.0.0.1 with our override (`gpu` instead of `cpu` if you have an NVIDIA GPU):
+Start it, bound to 127.0.0.1 with our override. With an NVIDIA GPU use the `gpu` profile (tuned in
+the override for a 4 GB card such as a GTX 1650; it pulls the llama.cpp CUDA image, a few GB, the first
+time). Without one, use `cpu` instead of `gpu` in every command below.
 
 ```bash
 cd ../weed-vlm-service
-docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile cpu up -d
-docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile cpu ps
+docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile gpu up -d
+docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile gpu ps
 curl -s http://localhost:8000/health      # wait for {"status":"ok","llm":true,"sam":true,...}
 ```
+
+To switch between `cpu` and `gpu`, run `down` with the old profile first (both answer as the same model server).
 
 `ps` should show the app on `127.0.0.1:8000->8000/tcp`, not `0.0.0.0:8000`. If it was already
 running without the override, run the same `up -d` command again to recreate it.
@@ -46,10 +50,18 @@ running without the override, run the same `up -d` command again to recreate it.
 Then put `WEEDS_URL=http://localhost:8000` in `.env` and (re)start `npx expo start`. Each weed check
 logs a line such as `[api] POST /api/weeds 200 9.6s  weeds=weed_vlm_v1-Q4_K_M  [weeds 1 shown of 1]`.
 
-- CPU takes about 6-60 s per photo; photos are sent one at a time and wait in our queue
-  (`WEEDS_TIMEOUT_MS`, `WEEDS_QUEUE_MAX`).
+- Time per new photo, measured on photos the model had not seen (a repeated photo is much faster,
+  because llama.cpp reuses it from its cache): about 11-13 s with the `gpu` profile on a GTX 1650,
+  about 22-32 s on `cpu`. Photos are sent one at a time and wait in our queue (`WEEDS_TIMEOUT_MS`,
+  `WEEDS_QUEUE_MAX`).
+- `gpu`: the very first photo on a machine takes about 2 minutes while CUDA compiles its kernels for the
+  card. They are kept in the `cuda-cache` Docker volume, so later starts are fast. Send one photo after
+  the first start to get it out of the way:
+  `curl -s -o /dev/null -F image=@../cropsage/assets/images/sample-field.jpg http://localhost:8000/analyze?return_mask=none`
+- `gpu` settings live in `deploy/weed-service.compose.override.yaml` (`WEED_GPU_LAYERS`, default 24 of 36
+  layers on the GPU; `WEED_CTX`, default 2048). On the GTX 1650, 24, 30 and all layers were equally fast.
 - Without `WEEDS_URL`, or with `MOCK_WEEDS=1`, the design's three placeholder weeds are used instead.
-- Stop it with `docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile cpu down`.
+- Stop it with `docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile gpu down`.
 - Suggestions for the service are in `docs/weed-service-notes.md`.
 
 In the output, you'll find options to open the app in a
