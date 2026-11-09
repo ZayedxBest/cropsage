@@ -6,8 +6,8 @@ import { useTheme } from "@/theme";
 
 /**
  * `.sb-bar`, but honest: the design fills it in a fixed 1.9 s, while a real check takes longer.
- * Here it fills fast at first, then slows down and never reaches the end until the answer is in;
- * then it runs to the end. How fast it slows depends on how long recent checks took.
+ * Here it fills fast at first, then slows down and stays well short of the end until the answer is
+ * in; then it runs to the end. How fast it slows depends on how long recent checks took.
  */
 
 type Kind = "leaf" | "field";
@@ -19,8 +19,13 @@ export function recordWait(kind: Kind, ms: number) {
   expected[kind] = Math.round(0.5 * expected[kind] + 0.5 * Math.min(Math.max(ms, 1500), 120_000));
 }
 
-/** Fraction shown after `t` ms: about 77% at the expected time, 92% at twice that, never 100%. */
-const shown = (t: number, exp: number) => 0.95 * (1 - Math.exp(-t / (exp * 0.6)));
+/**
+ * Fraction shown after `t` ms: half at the expected time, about 64% at twice that, 75% at four times,
+ * 83% at ten times. It keeps creeping on a long wait (a queued or cold photo) but never gets near the
+ * end: only the answer fills the last part.
+ */
+const CAP = 0.9;
+const shown = (t: number, exp: number) => CAP * (t / (t + exp * 0.8));
 
 type Props = {
   kind: Kind;
