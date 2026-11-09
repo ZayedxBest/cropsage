@@ -1,7 +1,6 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SPOT_COUNT, spotFractions } from "@/components/photos";
@@ -10,7 +9,8 @@ import { ScanLayer } from "@/components/scan/ScanLayer";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Fine, Lead, Meta, Verdict } from "@/components/scan/Verdict";
 import { ScanSteps, type StepState } from "@/components/ScanSteps";
-import { RunningSquad } from "@/components/scan/RunningSquad";
+import { RunningSquad, WaitTips } from "@/components/scan/RunningSquad";
+import { WaitBar } from "@/components/scan/WaitBar";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
 import { Btn } from "@/components/ui/Button";
 import { Sheet, SheetP, SheetTitle } from "@/components/ui/Sheet";
@@ -30,8 +30,6 @@ import { start } from "@/theme/rtl";
 const D = 1900;
 const T0 = 180;
 
-// @keyframes barFill
-const barFill = { from: { width: "0%" as const }, to: { width: "100%" as const } };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,6 +48,8 @@ export default function Result() {
   const [sheet, setSheet] = useState(false);
   const [answer, setAnswer] = useState<FirstAnswer | null>(null);
   const [error, setError] = useState<ApiErrorKind | null>(null);
+  /** The base model has answered (the bar runs to the end, the beam stops). */
+  const [arrived, setArrived] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   /** Bumped on every scan and on blur, so a stale scan can't update the screen. */
   const scanId = useRef(0);
@@ -77,6 +77,7 @@ export default function Result() {
     const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(() => live() && fn(), ms));
     setLoading(true);
     setError(null);
+    setArrived(false);
     setAnswer(null);
     setRun((n) => n + 1);
     setSeen(Array(SPOT_COUNT).fill(false));
@@ -108,6 +109,10 @@ export default function Result() {
       useSession.setState({ first });
       return first;
     })();
+    request.then(
+      () => live() && setArrived(true),
+      () => {},
+    );
 
     (async () => {
       try {
@@ -152,7 +157,7 @@ export default function Result() {
     <View style={[styles.screen, { backgroundColor: c.paper, paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={styles.scroll} bounces={false}>
         <ScanPhoto kind="leaf" height={loading ? scanH : restH} rings={seen}>
-          {loading && !error && <ScanLayer key={run} height={scanH} />}
+          {loading && !error && <ScanLayer key={run} height={scanH} waiting={!arrived} />}
         </ScanPhoto>
 
         {loading ? (
@@ -164,30 +169,19 @@ export default function Result() {
             >
               {t("looking")}
             </Text>
-            <View style={[styles.sbBar, { backgroundColor: c.line }]}>
-              <Animated.View
-                key={`${run}-${rtl ? "rtl" : "ltr"}`}
-                style={[
-                  styles.sbFill,
-                  { experimental_backgroundImage: `linear-gradient(90deg, ${c.amberHi}, ${c.amber})`, backgroundColor: c.amber },
-                  rtl ? { alignSelf: "flex-end" } : null,
-                  {
-                    animationName: barFill,
-                    animationDuration: reduceMotion ? 1 : D,
-                    animationDelay: reduceMotion ? 0 : T0,
-                    animationTimingFunction: "linear",
-                    animationFillMode: "both",
-                  },
-                ]}
-              />
-            </View>
+            <WaitBar kind="leaf" runKey={run} done={arrived} stopped={!!error} track={c.line} />
             <ScanSteps
               steps={[
                 { label: t("stepSpots"), state: steps[0], note: found ? t("spotsN").replace("{n}", String(found)) : undefined, noteKey: found },
                 { label: t("stepMatch"), state: steps[1] },
               ]}
             />
-            {error ? <ErrorNote message={errorText(error, t)} color={c.ink} onRetry={scan} /> : <RunningSquad />}
+            {error ? <ErrorNote message={errorText(error, t)} color={c.ink} onRetry={scan} /> : (
+              <>
+                <RunningSquad />
+                <WaitTips color={c.muted} />
+              </>
+            )}
           </Verdict>
         ) : answer?.recognized ? (
           <Verdict tone="amber" fill rise>
@@ -234,8 +228,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flexGrow: 1 },
   sbHead: { fontFamily: display[800] },
-  sbBar: { height: 6, borderRadius: 3, marginTop: 16, marginBottom: 6, overflow: "hidden" },
-  sbFill: { height: "100%", borderRadius: 3 },
   actions: { gap: 10, marginTop: "auto", paddingTop: 24 },
   sheetBtns: { gap: 8, marginTop: 8 },
 });

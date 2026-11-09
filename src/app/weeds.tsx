@@ -5,7 +5,8 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ScanLayer } from "@/components/scan/ScanLayer";
-import { RunningSquad } from "@/components/scan/RunningSquad";
+import { RunningSquad, WaitTips } from "@/components/scan/RunningSquad";
+import { WaitBar } from "@/components/scan/WaitBar";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
@@ -33,7 +34,6 @@ const D = 1900;
 const T0 = 180;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-const barFill = { from: { width: "0%" as const }, to: { width: "100%" as const } };
 const boxIn = { from: { opacity: 0, transform: [{ scale: 1.35 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
 const badge = { from: { transform: [{ scale: 0 }] }, to: { transform: [{ scale: 1 }] } };
 const popIn = { from: { opacity: 0, transform: [{ scale: 0.55 }] }, to: { opacity: 1, transform: [{ scale: 1 }] } };
@@ -61,6 +61,8 @@ export default function Weeds() {
   const [notes, setNotes] = useState<WeedNote[]>(() => savedField?.notes ?? []);
   const [otherNotes, setOtherNotes] = useState<string[]>(() => savedField?.otherNotes ?? []);
   const [error, setError] = useState<ApiErrorKind | null>(null);
+  /** The weed service has answered (the bar runs to the end, the beam stops). */
+  const [arrived, setArrived] = useState(false);
   const [run, setRun] = useState(0);
   const scanId = useRef(0);
 
@@ -77,6 +79,7 @@ export default function Weeds() {
     const d = reduceMotion ? 0 : D;
     const t0 = reduceMotion ? 0 : T0;
     setError(null);
+    setArrived(false);
     setLoading(true);
     setWeeds([]);
     setNotes([]);
@@ -94,6 +97,7 @@ export default function Weeds() {
         useSession.setState({ photoB64: b64, overlayId: null });
         const { weeds: found, notes: n, otherNotes: other, overlayId } = await findWeeds(b64);
         if (!isLive()) return;
+        setArrived(true);
         useSession.setState({ overlayId });
         setWeeds(found);
         setNotes(n);
@@ -198,7 +202,7 @@ export default function Weeds() {
               </Animated.View>
             );
           })}
-          {loading && !error && <ScanLayer key={run} height={H} />}
+          {loading && !error && <ScanLayer key={run} height={H} waiting={!arrived} />}
         </ScanPhoto>
 
         {loading ? (
@@ -209,17 +213,7 @@ export default function Weeds() {
             <Meta color={white} style={{ opacity: 0.85 }}>
               {t("wbSub")}
             </Meta>
-            <View style={[styles.sbBar, { backgroundColor: "rgba(255,255,255,0.14)" }]}>
-              <Animated.View
-                key={rtl ? "rtl" : "ltr"}
-                style={[
-                  styles.sbFill,
-                  { backgroundColor: c.amber, experimental_backgroundImage: `linear-gradient(90deg, ${c.amberHi}, ${c.amber})` },
-                  rtl ? { alignSelf: "flex-end" } : null,
-                  { animationName: barFill, animationDuration: reduceMotion ? 1 : D, animationDelay: reduceMotion ? 0 : T0, animationTimingFunction: "linear", animationFillMode: "both" },
-                ]}
-              />
-            </View>
+            <WaitBar kind="field" runKey={run} done={arrived} stopped={!!error} track="rgba(255,255,255,0.14)" />
             <View style={styles.liveList} accessibilityLiveRegion="polite">
               {Array.from({ length: live }, (_, n) => (
                 <Animated.View
@@ -248,7 +242,12 @@ export default function Weeds() {
                 </Animated.View>
               ))}
             </View>
-            {error ? <ErrorNote message={errorText(error, t)} color={white} onRetry={scan} /> : <RunningSquad dark />}
+            {error ? <ErrorNote message={errorText(error, t)} color={white} onRetry={scan} /> : (
+              <>
+                <RunningSquad dark />
+                <WaitTips color="rgba(255,255,255,0.8)" />
+              </>
+            )}
           </Verdict>
         ) : (
           <Verdict tone="soil" fill rise={noScan}>
@@ -373,8 +372,6 @@ const styles = StyleSheet.create({
   box: { position: "absolute", borderRadius: 12 },
   badge: { position: "absolute", top: -20, width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   badgeText: { fontFamily: display[800], fontSize: 16 },
-  sbBar: { height: 6, borderRadius: 3, marginTop: 16, marginBottom: 6, overflow: "hidden" },
-  sbFill: { height: "100%", borderRadius: 3 },
   liveList: { marginTop: 10 },
   wList: { marginTop: 16 },
   wlRow: {
