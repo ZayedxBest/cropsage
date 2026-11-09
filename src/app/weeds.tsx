@@ -1,4 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Animated from "react-native-reanimated";
@@ -64,6 +65,9 @@ export default function Weeds() {
   /** The weed service has answered (the bar runs to the end, the beam stops). */
   const [arrived, setArrived] = useState(false);
   const [run, setRun] = useState(0);
+  /** The weed service's picture of the plant masks, shown under the boxes once it has loaded. */
+  const [overlay, setOverlay] = useState<string | null>(() => saved?.overlayUrl ?? null);
+  const [overlayShown, setOverlayShown] = useState(false);
   const scanId = useRef(0);
 
   const W = Math.min(width, 440);
@@ -88,6 +92,8 @@ export default function Weeds() {
     setPopped([]);
     setLive(0);
     setHi(null);
+    setOverlay(null);
+    setOverlayShown(false);
     setRun((n) => n + 1);
     const started = Date.now();
 
@@ -95,9 +101,10 @@ export default function Weeds() {
       try {
         const b64 = await photoForScan(useSession.getState().photo, "field");
         useSession.setState({ photoB64: b64, overlayId: null });
-        const { weeds: found, notes: n, otherNotes: other, overlayId } = await findWeeds(b64);
+        const { weeds: found, notes: n, otherNotes: other, overlayId, overlayUrl } = await findWeeds(b64);
         if (!isLive()) return;
         setArrived(true);
+        setOverlay(overlayUrl ?? null);
         useSession.setState({ overlayId });
         setWeeds(found);
         setNotes(n);
@@ -164,6 +171,17 @@ export default function Weeds() {
       </Bar>
       <ScrollView contentContainerStyle={styles.scroll} bounces={false}>
         <ScanPhoto kind="field" height={H} uri={saved ? (saved.photoUri ?? saved.photoUrl) : undefined}>
+          {overlay && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                { opacity: overlayShown ? 1 : 0, transitionProperty: "opacity", transitionDuration: 420 * m, transitionTimingFunction: "ease-out" },
+              ]}
+            >
+              <Image source={{ uri: overlay }} style={StyleSheet.absoluteFill} contentFit="cover" onLoad={() => setOverlayShown(true)} onError={() => setOverlay(null)} />
+            </Animated.View>
+          )}
           {weeds.map((w, i) => {
             const on = hi === i;
             const dim = hi !== null && !on;

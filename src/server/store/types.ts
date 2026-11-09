@@ -41,6 +41,8 @@ export interface Store {
    * False if there is none (wrong device, expired, already taken).
    */
   claimPendingOverlay(id: string, deviceId: string, notBefore: Date, toPath: string): Promise<boolean>;
+  /** A short-lived link to this device's pending overlay, or null if there is none. */
+  signPendingOverlay(id: string, deviceId: string, ttlSeconds: number): Promise<string | null>;
   /** Removes pending overlays made before `before`, or every one of a device's. */
   prunePendingOverlays(which: { before: Date } | { deviceId: string }): Promise<void>;
 

@@ -4,9 +4,10 @@ import { cleanOverlay } from "./image";
 import { getStore } from "./store";
 
 /**
- * The weed service's overlay (the photo with each plant's mask) never goes to the phone. /api/weeds
- * keeps it on the server for 30 minutes, tied to the device, and sends only its id. Save claims it
- * by that id and stores it next to the check's photo. Overlays that are not saved are removed.
+ * The weed service's overlay (the photo with each plant's mask) is never uploaded by the phone.
+ * /api/weeds keeps it on the server for 30 minutes, tied to the device, and sends its id plus a
+ * 10-minute link to show it. Save claims it by that id and stores it next to the check's photo.
+ * Overlays that are not saved are removed.
  */
 export const OVERLAY_KEEP_MS = 30 * 60_000;
 
@@ -22,6 +23,16 @@ export async function keepOverlay(deviceId: string, base64: string): Promise<str
     return null;
   } finally {
     pruneExpired();
+  }
+}
+
+/** A 10-minute link so the phone can show the overlay it just got. Null if it can't be made (the scan still works). */
+export async function overlayLink(deviceId: string, overlayId: string): Promise<string | null> {
+  try {
+    return await getStore().signPendingOverlay(overlayId, deviceId, 600);
+  } catch (e) {
+    console.error("overlay link failed", e);
+    return null;
   }
 }
 

@@ -94,6 +94,13 @@ export function memoryStore(): Store {
       photos.set(toPath, p.png);
       return true;
     },
+    async signPendingOverlay(id, deviceId) {
+      const p = pending.get(id);
+      if (!p || p.deviceId !== deviceId) return null;
+      let bin = "";
+      for (let i = 0; i < p.png.length; i += 0x8000) bin += String.fromCharCode(...p.png.subarray(i, i + 0x8000));
+      return `data:image/png;base64,${btoa(bin)}`;
+    },
     async prunePendingOverlays(which) {
       for (const [id, p] of pending) {
         if ("before" in which ? p.created < which.before.getTime() : p.deviceId === which.deviceId) pending.delete(id);

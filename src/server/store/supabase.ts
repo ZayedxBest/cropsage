@@ -115,6 +115,11 @@ export function supabaseStore(): Store {
       must(await db.storage.from(BUCKET).move(pendingPath(deviceId, id), toPath));
       return true;
     },
+    async signPendingOverlay(id, deviceId, ttlSeconds) {
+      if (!UUID.test(id)) return null;
+      const signed = must(await db.storage.from(BUCKET).createSignedUrl(pendingPath(deviceId, id), ttlSeconds));
+      return signed?.signedUrl ?? null;
+    },
     async prunePendingOverlays(which) {
       let q = db.from("pending_overlays").select("id, device_id").limit(500);
       q = "before" in which ? q.lt("created_at", which.before.toISOString()) : q.eq("device_id", which.deviceId);
