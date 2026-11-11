@@ -65,6 +65,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
+    "test": "node --test tests/*.test.mjs && python -m unittest discover -s rover/tests -t .",
+    "test:api": "node --test tests/*.test.mjs",
+    "test:rover": "python -m unittest discover -s rover/tests -t .",
     "deploy:api": "node scripts/deploy-api.mjs"
   },
   "private": true,
