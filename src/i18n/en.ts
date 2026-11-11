@@ -102,6 +102,22 @@ export const en = {
   aboutImpact: "The notes on each weed come from university weed guides. They were checked by the model’s author, not by an agronomist.",
   // Development only (not in the design): shown when the server runs in mock mode.
   mockBadge: "MOCK",
+  // CropSager (not in the design yet): the field robot with two cameras.
+  cropsager: "CropSager", cropsagerSub: "Your field robot takes the photos",
+  roverOnline: "Online", roverOffline: "Offline", roverSeen: "Last seen {t}", roverNeverSeen: "Not seen yet",
+  roverJustNow: "just now", roverMinAgo: "{n} min ago", roverHoursAgo: "{n} h ago",
+  takePhotos: "Take photos", roverAsking: "Asking the rover…", roverTaking: "The rover is taking photos…",
+  roverChecking: "Checking the photos…", roverTakeFailed: "The rover didn't take the photos. Try again.",
+  roverOfflineHint: "Turn on the rover. The button works when it shows Online.",
+  roverCaptures: "Photos from the rover", roverNoCaptures: "No photos yet. Tap Take photos.",
+  roverFromApp: "From the app", roverFromCar: "Taken on the rover",
+  weedCam: "Weed camera", leafCam: "Leaf camera", camNotWorking: "{cam} is not working",
+  statusWaiting: "Waiting to be checked", statusChecking: "Checking…", statusFailed: "Couldn't check this photo", statusMissing: "No photo from this camera",
+  leafNotKnown: "Leaf not recognized",
+  roverLinkTitle: "Link this phone to the rover", roverLinkSub: "On the rover, run python -m rover.pair and type the code it shows.",
+  roverLinkPlaceholder: "Code", roverLinkBtn: "Link", roverLinkBad: "That code didn't work. Get a new one on the rover.",
+  roverComing: "Coming next: the rover drives along the rows, stops at each plant and makes a report.",
+  errRoverOffline: "The rover is offline.", errNotLinked: "This phone is not linked to the rover.",
 };
 
 export type StringKey = keyof typeof en;

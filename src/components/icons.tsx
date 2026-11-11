@@ -50,6 +50,16 @@ export const WeedIcon = ({ size = 20, color }: P) => (
   </Svg>
 );
 
+/** CropSager: the rover with its camera mast (not in the design). */
+export const RoverIcon = ({ size = 20, color }: P) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 2.2)}>
+    <Path d="M4 16h16v-4H4z" />
+    <Path d="M14 12V5h4" />
+    <Circle cx="7.5" cy="18.5" r="1.8" />
+    <Circle cx="16.5" cy="18.5" r="1.8" />
+  </Svg>
+);
+
 export const BulbIcon = ({ size = 22, color }: P) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" {...line(color, 2)}>
     <Path d="M9 18h6M10 21h4" />

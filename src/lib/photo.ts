@@ -69,3 +69,17 @@ export async function readKeptPhoto(uri: string): Promise<string | null> {
     return null;
   }
 }
+
+/**
+ * A photo the server already cleaned (a CropSager capture), as base64 for the expert debate.
+ * In mock storage it comes inline as a data URL; otherwise it is a short-lived signed link.
+ */
+export async function photoFromUrl(url: string): Promise<string> {
+  if (url.startsWith("data:")) return url.slice(url.indexOf(",") + 1);
+  const dir = new Directory(Paths.cache, "rover");
+  if (!dir.exists) dir.create({ intermediates: true });
+  const file = new File(dir, "leaf.jpg");
+  if (file.exists) file.delete();
+  const saved = await File.downloadFileAsync(url, file);
+  return preparePhoto(saved.uri);
+}

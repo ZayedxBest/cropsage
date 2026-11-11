@@ -59,3 +59,30 @@ export type WeedScan = { weeds: Weed[]; notes: WeedNote[]; otherNotes: string[];
 export type LeafResult = { kind: "leaf"; first: FirstAnswer; opinions: Opinion[]; verdict: Verdict };
 export type FieldResult = { kind: "field"; weeds: Weed[]; notes?: WeedNote[]; otherNotes?: string[] };
 export type CheckResult = LeafResult | FieldResult;
+
+// ---- CropSager rover (what /api/rover/* returns) ----
+
+export type CapturePhotoStatus = "missing" | "uploaded" | "analysing" | "done" | "failed";
+/** The weed scan stored with a capture (the overlay is a separate link). */
+export type CaptureWeedResult = Omit<WeedScan, "overlayId" | "overlayUrl">;
+export type CaptureSummary = {
+  id: string;
+  ts: number;
+  source: "app" | "rover";
+  weed: { status: CapturePhotoStatus; error: string | null; result: CaptureWeedResult | null };
+  leaf: { status: CapturePhotoStatus; error: string | null; result: FirstAnswer | null };
+};
+export type CaptureDetail = CaptureSummary & {
+  weed: CaptureSummary["weed"] & { photoUrl: string | null; overlayUrl: string | null };
+  leaf: CaptureSummary["leaf"] & { photoUrl: string | null };
+};
+export type CaptureRequest = { id: string; createdAt: number; status: "pending" | "taken" | "done" | "failed"; captureId: string | null };
+export type RoverCamera = { ok: boolean; serial?: number | null; model?: string | null; error?: string | null };
+export type RoverOverview =
+  | { linked: false }
+  | {
+      linked: true;
+      rover: { id: string; online: boolean; lastSeen: number | null; cameras: { weed: RoverCamera; leaf: RoverCamera } | null };
+      requests: CaptureRequest[];
+      captures: CaptureSummary[];
+    };

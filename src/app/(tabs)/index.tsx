@@ -13,6 +13,7 @@ import { ShootButton } from "@/components/home/ShootButton";
 import { IRIS_SWAP_MS } from "@/components/Iris";
 import { NAV_PAD } from "@/components/TabBar";
 import { buzz } from "@/lib/haptics";
+import { route } from "@/lib/nav";
 import { firstName, useProfile } from "@/state/profile";
 import { useSession, type HomeMode } from "@/state/session";
 import { body, display, em, useTheme } from "@/theme";
@@ -89,7 +90,7 @@ export default function Home() {
         </Enter>
 
         <Enter play={enter} delay={70}>
-          <ModeSwitch mode={mode} onChange={changeMode} />
+          <ModeSwitch mode={mode} onChange={changeMode} onRover={() => router.push(route("/rover"))} />
         </Enter>
 
         <Enter play={enter} delay={140} style={styles.grow}>

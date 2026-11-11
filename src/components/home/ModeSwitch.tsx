@@ -7,16 +7,20 @@ import type { HomeMode } from "@/state/session";
 import { body, useTheme } from "@/theme";
 import { css } from "@/theme/motion";
 import { row } from "@/theme/rtl";
-import { LeafIcon, WeedIcon } from "../icons";
+import { LeafIcon, RoverIcon, WeedIcon } from "../icons";
 
-type Props = { mode: HomeMode; onChange: (m: HomeMode) => void };
+type Props = { mode: HomeMode; onChange: (m: HomeMode) => void; onRover: () => void };
 
-/** `.mode-seg`: Sick plant / Weeds switch with a sliding green or soil thumb. */
-export function ModeSwitch({ mode, onChange }: Props) {
+/**
+ * `.mode-seg`: Sick plant / Weeds switch with a sliding green or soil thumb, plus CropSager (not in
+ * the design), which opens the rover screen instead of switching the camera. With three options the
+ * icon sits above the label so all three fit on a small phone.
+ */
+export function ModeSwitch({ mode, onChange, onRover }: Props) {
   const { c, t, rtl, dark, reduceMotion } = useTheme();
   const [w, setW] = useState(0);
   const mi = mode === "weed" ? 1 : 0;
-  const thumbW = w / 2 - 5;
+  const thumbW = (w - 10) / 3;
   const m = reduceMotion ? 0 : 1;
   const weedColors: [string, string] = dark ? ["#6A4F38", "#4E3A29"] : ["#4A3727", c.soil];
 
@@ -49,14 +53,15 @@ export function ModeSwitch({ mode, onChange }: Props) {
       )}
       <SegButton label={t("sick")} checked={mode === "leaf"} Icon={LeafIcon} onPress={() => onChange("leaf")} />
       <SegButton label={t("weeds")} checked={mode === "weed"} Icon={WeedIcon} onPress={() => onChange("weed")} />
+      <SegButton label={t("cropsager")} checked={false} Icon={RoverIcon} onPress={onRover} role="button" />
     </View>
   );
 }
 
-type SegProps = { label: string; checked: boolean; Icon: typeof LeafIcon; onPress: () => void };
+type SegProps = { label: string; checked: boolean; Icon: typeof LeafIcon; onPress: () => void; role?: "radio" | "button" };
 
-function SegButton({ label, checked, Icon, onPress }: SegProps) {
-  const { c, z, rtl, reduceMotion } = useTheme();
+function SegButton({ label, checked, Icon, onPress, role = "radio" }: SegProps) {
+  const { c, z, reduceMotion } = useTheme();
   const [pressed, setPressed] = useState(false);
   const m = reduceMotion ? 0 : 1;
   const fade = { transitionProperty: "opacity", transitionDuration: 260 * m, transitionTimingFunction: "ease-out" } as const;
@@ -66,15 +71,14 @@ function SegButton({ label, checked, Icon, onPress }: SegProps) {
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      accessibilityRole="radio"
-      accessibilityState={{ checked }}
+      accessibilityRole={role}
+      accessibilityState={role === "radio" ? { checked } : undefined}
       accessibilityLabel={label}
     >
       <Animated.View
         style={[
           styles.btn,
-          row(rtl),
-          { minHeight: 50 * z },
+          { minHeight: 58 * z },
           { transform: [{ scale: pressed ? 0.97 : 1 }], transitionProperty: "transform", transitionDuration: 160 * m },
         ]}
       >
@@ -90,7 +94,7 @@ function SegButton({ label, checked, Icon, onPress }: SegProps) {
         <Animated.Text
           style={[
             styles.label,
-            { fontSize: 17 * z, color: checked ? "#fff" : c.muted },
+            { fontSize: 15 * z, color: checked ? "#fff" : c.muted },
             { transitionProperty: "color", transitionDuration: 260 * m, transitionTimingFunction: "ease-out" },
           ]}
           numberOfLines={1}
@@ -128,6 +132,6 @@ const styles = StyleSheet.create({
   // inset 0 1px 0 rgba(255,255,255,.22)
   highlight: { position: "absolute", top: 0, left: 12, right: 12, height: 1 },
   btnHit: { flex: 1, zIndex: 1 },
-  btn: { borderRadius: 17, alignItems: "center", justifyContent: "center", gap: 8 },
+  btn: { borderRadius: 17, alignItems: "center", justifyContent: "center", gap: 3, paddingHorizontal: 4 },
   label: { fontFamily: body[600] },
 });

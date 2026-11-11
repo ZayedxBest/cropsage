@@ -5,7 +5,7 @@ import { Platform } from "react-native";
 
 import { useSession } from "@/state/session";
 
-import type { CheckResult, DebateEvent, FirstAnswer, WeedScan } from "./types";
+import type { CaptureDetail, CaptureRequest, CheckResult, DebateEvent, FirstAnswer, RoverOverview, WeedScan } from "./types";
 
 /**
  * The app's only way to reach the server. In development the API routes run on the Expo dev server;
@@ -19,7 +19,7 @@ function baseUrl(): string {
 }
 
 /** What went wrong, in the terms the screens show (errOffline / errServer / restoreBad). */
-export type ApiErrorKind = "offline" | "server" | "limit" | "bad_code" | "locked";
+export type ApiErrorKind = "offline" | "server" | "limit" | "bad_code" | "locked" | "rover_offline" | "not_linked";
 export class ApiError extends Error {
   constructor(readonly kind: ApiErrorKind) {
     super(kind);
@@ -78,6 +78,8 @@ async function raw(path: string, init: RequestInit & { auth?: string }, useStrea
   const body = (await res.json().catch(() => ({}))) as { code?: string };
   if (res.status === 429) throw new ApiError(body.code === "locked_out" ? "locked" : body.code === "daily_limit" ? "limit" : "server");
   if (body.code === "bad_code") throw new ApiError("bad_code");
+  if (res.status === 409 && body.code === "offline") throw new ApiError("rover_offline");
+  if (body.code === "not_linked") throw new ApiError("not_linked");
   if (res.status === 401) throw new AuthError();
   throw new ApiError("server");
 }
@@ -202,4 +204,28 @@ export async function recover(code: string) {
   await SecureStore.setItemAsync(TOKEN, body.token);
   const plain = code.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^CROP/, "");
   await SecureStore.setItemAsync(CODE, `CROP-${plain.slice(0, 4)}-${plain.slice(4, 8)}-${plain.slice(8, 12)}`);
+}
+
+// ---- CropSager rover ----
+
+/** Rover status, open Take photos requests and the latest captures (newest first). */
+export async function roverOverview(): Promise<RoverOverview> {
+  return (await call("/api/rover/captures")).json();
+}
+
+export async function linkRover(code: string): Promise<{ roverId: string }> {
+  return (await call("/api/rover/link", { method: "POST", body: JSON.stringify({ code }) })).json();
+}
+
+/** "Take photos": the rover picks it up on its next poll (within a second or two). */
+export async function requestRoverCapture(): Promise<CaptureRequest> {
+  return (await call("/api/rover/request", { method: "POST" })).json();
+}
+
+export async function roverRequestStatus(id: string): Promise<CaptureRequest> {
+  return (await call(`/api/rover/request?id=${encodeURIComponent(id)}`)).json();
+}
+
+export async function roverCapture(id: string): Promise<CaptureDetail> {
+  return (await call(`/api/rover/captures/${encodeURIComponent(id)}`)).json();
 }
