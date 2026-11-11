@@ -64,6 +64,35 @@ logs a line such as `[api] POST /api/weeds 200 9.6s  weeds=weed_vlm_v1-Q4_K_M  [
 - Stop it with `docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile gpu down`.
 - Suggestions for the service are in `docs/weed-service-notes.md`.
 
+## CropSager rover
+
+The robot car (Yahboom ROSMASTER R2 with a Jetson and two ZED Mini cameras). Step 1 connects the two
+cameras: the agent in `rover/` (see `rover/README.md`) sends photo pairs to the backend, which
+analyses the weed photo like `/api/weeds` and the leaf photo like `/api/diagnose`. In the app, Home >
+CropSager shows the rover's status, a Take photos button and the photos.
+
+- Backend routes: `src/app/api/rover/` (logic in `src/server/rover.ts`). The rover authenticates with
+  `ROVER_TOKEN` from `.env`; phones must be linked first with a one-time code from `python -m rover.pair`.
+- With Supabase, run `supabase/migrations/0005_rover.sql` first. `MOCK_STORAGE=1` needs nothing.
+- Tests: `npm test` (API tests start their own mock-mode server on port 8091; agent tests use the fake camera).
+
+### Network (backend on this laptop)
+
+The Jetson calls the Expo dev server over Wi-Fi, so both must be on the same network:
+
+1. Find the laptop's address: `ipconfig` in PowerShell, "IPv4 Address" of the Wi-Fi adapter (on an
+   iPhone hotspot it looks like `172.20.10.2`). Set `backend_url: http://<that address>:8081` in
+   `rover/config.yaml` (8081 is `npx expo start`'s port). The address changes when you change networks.
+2. From the Jetson, check: `curl -s -o /dev/null -w "%{http_code}\n" -X POST http://<address>:8081/api/rover/heartbeat`.
+   `401` means it got through (the token is missing in that test). A timeout means it is blocked:
+   - **Windows Firewall:** allow Node.js on the network type in use. Windows marks unknown Wi-Fi as
+     *Public*: Settings > Network > Wi-Fi > your network > Private, or allow "Node.js JavaScript Runtime"
+     for Public in Windows Defender Firewall > Allow an app.
+   - **University Wi-Fi** often stops devices from reaching each other (client isolation). Use the
+     laptop's mobile hotspot (Settings > Network > Mobile hotspot) or a phone hotspot, and join both the
+     laptop and the Jetson to it.
+3. The weed service stays bound to 127.0.0.1; only the backend calls it.
+
 In the output, you'll find options to open the app in a
 
 - [development build](https://docs.expo.dev/develop/development-builds/introduction/)
