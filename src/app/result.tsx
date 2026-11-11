@@ -7,13 +7,12 @@ import { SPOT_COUNT, spotFractions } from "@/components/photos";
 import { ErrorNote } from "@/components/scan/ErrorNote";
 import { ScanLayer } from "@/components/scan/ScanLayer";
 import { ScanPhoto } from "@/components/scan/ScanPhoto";
-import { BigName, Fine, Lead, Meta, Verdict } from "@/components/scan/Verdict";
+import { Verdict } from "@/components/scan/Verdict";
+import { LeafAnswer } from "@/components/scan/LeafAnswer";
 import { ScanSteps, type StepState } from "@/components/ScanSteps";
 import { RunningSquad, WaitTips } from "@/components/scan/RunningSquad";
 import { WaitBar } from "@/components/scan/WaitBar";
 import { Bar, BackButton, Chip, Spacer } from "@/components/ui/Bar";
-import { Btn } from "@/components/ui/Button";
-import { Sheet, SheetP, SheetTitle } from "@/components/ui/Sheet";
 import { disease, metaLine } from "@/i18n/format";
 import { ApiError, diagnose, type ApiErrorKind } from "@/lib/api";
 import { startDebate } from "@/lib/debateRun";
@@ -45,7 +44,6 @@ export default function Result() {
   const [seen, setSeen] = useState<boolean[]>(() => Array(SPOT_COUNT).fill(false));
   const [found, setFound] = useState(0);
   const [steps, setSteps] = useState<[StepState, StepState]>(["now", "idle"]);
-  const [sheet, setSheet] = useState(false);
   const [answer, setAnswer] = useState<FirstAnswer | null>(null);
   const [error, setError] = useState<ApiErrorKind | null>(null);
   /** The base model has answered (the bar runs to the end, the beam stops). */
@@ -147,7 +145,6 @@ export default function Result() {
 
   const back = () => router.back();
   const secondOpinion = () => {
-    setSheet(false);
     const { photoB64, first } = useSession.getState();
     if (photoB64 && first) startDebate(photoB64, first);
     router.push(route("/checking"));
@@ -183,26 +180,9 @@ export default function Result() {
               </>
             )}
           </Verdict>
-        ) : answer?.recognized ? (
-          <Verdict tone="amber" fill rise>
-            <Lead color={c.kInk}>{t("looksLike")}</Lead>
-            <BigName color={c.kInk}>{disease(lang, answer.diseaseId)}</BigName>
-            <Meta color={c.kInk}>{metaLine(t, lang, answer.diseaseId, answer.sureness)}</Meta>
-            <View style={[styles.actions, { paddingBottom: insets.bottom }]}>
-              <Btn variant="dark" label={t("second")} sub={t("secondSub")} onPress={secondOpinion} />
-              <Btn variant="line" label={t("whatDo")} color={c.kInk} onPress={() => setSheet(true)} />
-              <Fine color={c.kInk}>{t("agro")}</Fine>
-            </View>
-          </Verdict>
-        ) : (
-          // The base model didn't recognize the photo (not a leaf, or not a class we know).
-          <Verdict tone="amber" fill rise>
-            <Meta color={c.kInk}>{t("unrecognized")}</Meta>
-            <View style={[styles.actions, { paddingBottom: insets.bottom }]}>
-              <Btn variant="dark" label={t("retake")} onPress={back} />
-            </View>
-          </Verdict>
-        )}
+        ) : answer ? (
+          <LeafAnswer answer={answer} onSecond={secondOpinion} onRetake={back} bottomInset={insets.bottom} />
+        ) : null}
       </ScrollView>
 
       <Bar over style={{ top: insets.top }}>
@@ -211,15 +191,6 @@ export default function Result() {
         <Chip surface="over" label={t("retake")} onPress={back} />
       </Bar>
 
-      <Sheet visible={sheet} onClose={() => setSheet(false)}>
-        <SheetTitle>{t("whatDoTitle")}</SheetTitle>
-        <SheetP>{t("whatDo1")}</SheetP>
-        <SheetP>{t("whatDo2")}</SheetP>
-        <View style={styles.sheetBtns}>
-          <Btn variant="dark" label={t("second")} onPress={secondOpinion} />
-          <Btn variant="line" label={t("close")} color={c.ink} onPress={() => setSheet(false)} />
-        </View>
-      </Sheet>
     </View>
   );
 }
@@ -228,6 +199,4 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   scroll: { flexGrow: 1 },
   sbHead: { fontFamily: display[800] },
-  actions: { gap: 10, marginTop: "auto", paddingTop: 24 },
-  sheetBtns: { gap: 8, marginTop: 8 },
 });
