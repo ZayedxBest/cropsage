@@ -20,7 +20,7 @@ const pepper = () => (env.mockStorage() ? process.env.HASH_PEPPER || "mock-peppe
  * Secrets are stored as two values: a short lookup (to find the row by index) and a full HMAC
  * (compared in constant time). The database never sees a comparison it could leak timing on.
  */
-async function digest(secret: string) {
+export async function digest(secret: string) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const [lookup, hash] = await Promise.all([
     crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`lookup:${secret}`)),
@@ -39,15 +39,20 @@ export function safeEqual(a: string, b: string) {
 
 const toBase64Url = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+/** `n` random characters from CODE_ALPHABET. Rejection sampling keeps every character equally likely. */
+export function randomCode(n: number) {
+  const chars: string[] = [];
+  const limit = 256 - (256 % CODE_ALPHABET.length);
+  while (chars.length < n) {
+    for (const b of randomBytes(16)) if (b < limit && chars.length < n) chars.push(CODE_ALPHABET[b % CODE_ALPHABET.length]);
+  }
+  return chars.join("");
+}
+
 /** A recovery code like CROP-7K2M-9QX4-HT3V (12 random characters, about 59 bits). */
 function newRecoveryCode() {
-  const chars: string[] = [];
-  // Rejection sampling keeps every character equally likely.
-  const limit = 256 - (256 % CODE_ALPHABET.length);
-  while (chars.length < 12) {
-    for (const b of randomBytes(16)) if (b < limit && chars.length < 12) chars.push(CODE_ALPHABET[b % CODE_ALPHABET.length]);
-  }
-  return `CROP-${chars.slice(0, 4).join("")}-${chars.slice(4, 8).join("")}-${chars.slice(8).join("")}`;
+  const s = randomCode(12);
+  return `CROP-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
 }
 
 /** Accept the code with any spacing, dashes or case. */
