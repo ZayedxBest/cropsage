@@ -138,7 +138,21 @@ export const env = {
   /** Extra secret mixed into token and recovery-code hashes, so a database leak alone can't be brute-forced offline. */
   hashPepper: () => need("HASH_PEPPER", process.env.HASH_PEPPER),
 
+  /**
+   * The shared secret the CropSager rover sends as `Authorization: Bearer`. At least 32 characters;
+   * the rover routes answer 503 without it. Never give it an EXPO_PUBLIC_ prefix.
+   */
+  roverToken: () => {
+    const token = need("ROVER_TOKEN", process.env.ROVER_TOKEN);
+    if (token.length < 32) throw new ConfigError("ROVER_TOKEN must be at least 32 characters");
+    return token;
+  },
+
   limits: {
+    /** Photos the rover may have analysed per day (weed + leaf count as one capture). Separate from the phones' limits. */
+    roverCapturesPerDay: () => Number(process.env.ROVER_CAPTURES_PER_DAY) || 300,
+    /** "Take photos" requests per phone per hour. */
+    roverRequestsPerHour: () => Number(process.env.ROVER_REQUESTS_PER_HOUR) || 60,
     diagnosePerDay: () => Number(process.env.LIMIT_DIAGNOSE_PER_DAY) || 40,
     debatePerDay: () => Number(process.env.LIMIT_DEBATE_PER_DAY) || 10,
     weedsPerDay: () => Number(process.env.LIMIT_WEEDS_PER_DAY) || 40,

@@ -1,4 +1,4 @@
-import type { CheckRow, DebateRow, Store } from "./types";
+import type { CaptureRequestRow, CaptureRow, CheckRow, DebateRow, RoverRow, Store } from "./types";
 
 /**
  * In-memory store for mock mode (MOCK_STORAGE=1). Data lives only as long as the server process,
@@ -13,6 +13,13 @@ export function memoryStore(): Store {
   const counters = new Map<string, { count: number; start: number }>();
   const debates = new Map<string, DebateRow & { updatedAt: number }>();
   const pending = new Map<string, { deviceId: string; created: number; png: Uint8Array }>();
+  const rovers = new Map<string, RoverRow>();
+  const pairCodes = new Map<string, { hash: string; roverId: string; expires: number }>();
+  const links = new Map<string, string>();
+  const requests = new Map<string, CaptureRequestRow>();
+  const captures = new Map<string, CaptureRow>();
+  // Copies, so a caller changing a row it got doesn't change the store behind its back.
+  const copy = <T>(v: T): T => structuredClone(v);
 
   const live = (key: string, windowSeconds: number) => {
     const c = counters.get(key);
@@ -105,6 +112,72 @@ export function memoryStore(): Store {
       for (const [id, p] of pending) {
         if ("before" in which ? p.created < which.before.getTime() : p.deviceId === which.deviceId) pending.delete(id);
       }
+    },
+
+    async roverSeen(id, info) {
+      rovers.set(id, { id, lastSeen: Date.now(), info: copy(info) });
+    },
+    async getRover(id) {
+      const r = rovers.get(id);
+      return r ? copy(r) : null;
+    },
+    async putPairCode(lookup, hash, roverId, expiresAt) {
+      pairCodes.set(lookup, { hash, roverId, expires: expiresAt.getTime() });
+    },
+    async takePairCode(lookup) {
+      const p = pairCodes.get(lookup);
+      if (!p) return null;
+      pairCodes.delete(lookup);
+      return p.expires > Date.now() ? { hash: p.hash, roverId: p.roverId } : null;
+    },
+    async linkDevice(deviceId, roverId) {
+      links.set(deviceId, roverId);
+    },
+    async linkedRover(deviceId) {
+      return links.get(deviceId) ?? null;
+    },
+    async addCaptureRequest(row) {
+      requests.set(row.id, copy(row));
+    },
+    async takeCaptureRequest(roverId, notBefore) {
+      const next = [...requests.values()]
+        .filter((r) => r.roverId === roverId && r.status === "pending" && r.createdAt >= notBefore.getTime())
+        .sort((a, b) => a.createdAt - b.createdAt)[0];
+      if (!next) return null;
+      next.status = "taken";
+      return copy(next);
+    },
+    async getCaptureRequest(id) {
+      const r = requests.get(id);
+      return r ? copy(r) : null;
+    },
+    async finishCaptureRequest(id, status, captureId) {
+      const r = requests.get(id);
+      if (r) Object.assign(r, { status, captureId });
+    },
+    async openCaptureRequests(roverId, notBefore) {
+      return [...requests.values()]
+        .filter((r) => r.roverId === roverId && (r.status === "pending" || r.status === "taken") && r.createdAt >= notBefore.getTime())
+        .map(copy);
+    },
+    async insertCapture(row) {
+      if (captures.has(row.id)) return false;
+      captures.set(row.id, copy(row));
+      return true;
+    },
+    async updateCapture(row) {
+      captures.set(row.id, copy(row));
+    },
+    async getCapture(id) {
+      const c = captures.get(id);
+      return c ? copy(c) : null;
+    },
+    async listCaptures(roverId, limit) {
+      return [...captures.values()]
+        .filter((c) => c.roverId === roverId)
+        .sort((a, b) => b.ts - a.ts)
+        .slice(0, limit)
+        .map(copy);
     },
 
     async saveDebate(r) {

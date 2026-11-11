@@ -34,7 +34,12 @@ export function cleanImage(base64: string): CleanImage {
   } catch {
     throw new HttpError(400, "Photo is not valid base64");
   }
-  if (raw.length > MAX_IMAGE_BYTES) throw new HttpError(413, "Photo is too large");
+  return cleanJpeg(raw, MAX_IMAGE_BYTES);
+}
+
+/** The same checks and re-encode for a photo sent as raw bytes (the rover's multipart uploads). */
+export function cleanJpeg(raw: Uint8Array, maxBytes: number): CleanImage {
+  if (raw.length > maxBytes) throw new HttpError(413, "Photo is too large");
   if (raw.length < 4 || raw[0] !== 0xff || raw[1] !== 0xd8 || raw[2] !== 0xff) throw new HttpError(415, "Photo must be a JPEG");
 
   let img: { width: number; height: number; data: Uint8Array };

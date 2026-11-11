@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { env } from "../env";
-import type { CheckRow, Store } from "./types";
+import type { CaptureRequestRow, CaptureRow, CheckRow, Store } from "./types";
 
 const BUCKET = "check-photos";
 const pendingPath = (deviceId: string, id: string) => `pending/${deviceId}/${id}.png`;
@@ -23,6 +23,21 @@ const fromDb = (r: DbCheck): CheckRow => ({
   photoPath: r.photo_path,
   overlayPath: r.overlay_path,
 });
+
+type DbRequest = { id: string; rover_id: string; device_id: string; created_at: string; status: CaptureRequestRow["status"]; capture_id: string | null };
+const requestFromDb = (r: DbRequest): CaptureRequestRow => ({
+  id: r.id,
+  roverId: r.rover_id,
+  deviceId: r.device_id,
+  createdAt: Date.parse(r.created_at),
+  status: r.status,
+  captureId: r.capture_id,
+});
+type DbCapture = { id: string; rover_id: string; ts: number; source: CaptureRow["source"]; request_id: string | null; weed: CaptureRow["weed"]; leaf: CaptureRow["leaf"] };
+const captureFromDb = (r: DbCapture): CaptureRow => ({ id: r.id, roverId: r.rover_id, ts: Number(r.ts), source: r.source, requestId: r.request_id, weed: r.weed, leaf: r.leaf });
+const captureToDb = (r: CaptureRow): DbCapture => ({ id: r.id, rover_id: r.roverId, ts: r.ts, source: r.source, request_id: r.requestId, weed: r.weed, leaf: r.leaf });
+const REQUEST_COLS = "id, rover_id, device_id, created_at, status, capture_id";
+const CAPTURE_COLS = "id, rover_id, ts, source, request_id, weed, leaf";
 
 /** Supabase store, using the service-role key (server only; it bypasses row level security). */
 export function supabaseStore(): Store {
@@ -128,6 +143,77 @@ export function supabaseStore(): Store {
       // Files first: a row without its file is harmless, a file without its row would never be removed.
       must(await db.storage.from(BUCKET).remove(rows.map((r) => pendingPath(r.device_id, r.id))));
       must(await db.from("pending_overlays").delete().in("id", rows.map((r) => r.id)));
+    },
+
+    async roverSeen(id, info) {
+      must(await db.from("rovers").upsert({ id, last_seen_at: new Date().toISOString(), info }));
+    },
+    async getRover(id) {
+      const row = must(await db.from("rovers").select("id, last_seen_at, info").eq("id", id).maybeSingle()) as { id: string; last_seen_at: string; info: Record<string, unknown> } | null;
+      return row ? { id: row.id, lastSeen: Date.parse(row.last_seen_at), info: row.info ?? {} } : null;
+    },
+    async putPairCode(lookup, hash, roverId, expiresAt) {
+      must(await db.from("rover_pair_codes").upsert({ lookup, hash, rover_id: roverId, expires_at: expiresAt.toISOString() }));
+    },
+    async takePairCode(lookup) {
+      // Deleting is the take: a code works once.
+      const rows = must(await db.from("rover_pair_codes").delete().eq("lookup", lookup).select("hash, rover_id, expires_at")) as { hash: string; rover_id: string; expires_at: string }[];
+      const row = rows[0];
+      return row && Date.parse(row.expires_at) > Date.now() ? { hash: row.hash, roverId: row.rover_id } : null;
+    },
+    async linkDevice(deviceId, roverId) {
+      must(await db.from("rover_links").upsert({ device_id: deviceId, rover_id: roverId }));
+    },
+    async linkedRover(deviceId) {
+      const row = must(await db.from("rover_links").select("rover_id").eq("device_id", deviceId).maybeSingle()) as { rover_id: string } | null;
+      return row?.rover_id ?? null;
+    },
+    async addCaptureRequest(r) {
+      must(await db.from("capture_requests").insert({ id: r.id, rover_id: r.roverId, device_id: r.deviceId, created_at: new Date(r.createdAt).toISOString(), status: r.status, capture_id: r.captureId }));
+    },
+    async takeCaptureRequest(roverId, notBefore) {
+      // Try the oldest few; the conditional update makes sure only one poll takes each.
+      const rows = must(
+        await db.from("capture_requests").select("id").eq("rover_id", roverId).eq("status", "pending").gte("created_at", notBefore.toISOString()).order("created_at").limit(3),
+      ) as { id: string }[];
+      for (const { id } of rows) {
+        const taken = must(await db.from("capture_requests").update({ status: "taken" }).eq("id", id).eq("status", "pending").select(REQUEST_COLS)) as DbRequest[];
+        if (taken[0]) return requestFromDb(taken[0]);
+      }
+      return null;
+    },
+    async getCaptureRequest(id) {
+      if (!UUID.test(id)) return null;
+      const row = must(await db.from("capture_requests").select(REQUEST_COLS).eq("id", id).maybeSingle()) as DbRequest | null;
+      return row ? requestFromDb(row) : null;
+    },
+    async finishCaptureRequest(id, status, captureId) {
+      if (!UUID.test(id)) return;
+      must(await db.from("capture_requests").update({ status, capture_id: captureId }).eq("id", id));
+    },
+    async openCaptureRequests(roverId, notBefore) {
+      const rows = must(
+        await db.from("capture_requests").select(REQUEST_COLS).eq("rover_id", roverId).in("status", ["pending", "taken"]).gte("created_at", notBefore.toISOString()),
+      ) as DbRequest[];
+      return rows.map(requestFromDb);
+    },
+    async insertCapture(r) {
+      const res = await db.from("captures").insert(captureToDb(r));
+      if (res.error?.code === "23505") return false; // already there: a retried upload
+      must(res);
+      return true;
+    },
+    async updateCapture(r) {
+      must(await db.from("captures").update(captureToDb(r)).eq("id", r.id));
+    },
+    async getCapture(id) {
+      if (!UUID.test(id)) return null;
+      const row = must(await db.from("captures").select(CAPTURE_COLS).eq("id", id).maybeSingle()) as DbCapture | null;
+      return row ? captureFromDb(row) : null;
+    },
+    async listCaptures(roverId, limit) {
+      const rows = must(await db.from("captures").select(CAPTURE_COLS).eq("rover_id", roverId).order("ts", { ascending: false }).limit(limit)) as DbCapture[];
+      return rows.map(captureFromDb);
     },
 
     async saveDebate(r) {
