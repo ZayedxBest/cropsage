@@ -1,0 +1,22 @@
+# systemd unit for the CropSager rover agent. Install (see README.md):
+#   sudo cp rover/cropsager-rover.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cropsager-rover
+# Edit User and the paths if your user or folder differ.
+[Unit]
+Description=CropSager rover agent (cameras, heartbeat, uploads)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=jetson
+WorkingDirectory=/home/jetson/cropsager
+ExecStart=/usr/bin/python3 -m rover.agent
+# ROVER_TOKEN lives here (chmod 600), never in config.yaml.
+EnvironmentFile=/home/jetson/cropsager/rover/.env
+Environment=PYTHONUNBUFFERED=1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

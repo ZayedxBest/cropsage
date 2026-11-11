@@ -1,0 +1,5 @@
+# pyzed (the ZED SDK Python API) is NOT installed from pip: install the ZED SDK for your JetPack,
+# then run `python3 /usr/local/zed/get_python_api.py` (see README.md). It brings numpy.
+PyYAML>=5.3
+# Only used to encode JPEGs if OpenCV (cv2, part of JetPack) is missing.
+Pillow>=8.0

@@ -1,0 +1,24 @@
+# Copy to rover/config.yaml (git-ignored) and fill in.
+# The token is NOT set here: put ROVER_TOKEN=... in rover/.env (also git-ignored).
+
+# The CropSage backend. For now: the Expo dev server on the laptop, over the same Wi-Fi.
+backend_url: http://192.168.1.50:8081
+
+# Lowercase letters, digits and dashes. Shown in the app.
+rover_id: cropsager-1
+
+# From `python -m rover.list_cameras`. Cameras are told apart by serial, never by USB port.
+# Weed camera: end of the boom, 40 cm up, looking straight down at the soil.
+weed_camera_serial: 0
+# Leaf camera: on the mast, tilted 20 degrees, looking sideways at the leaves.
+leaf_camera_serial: 0
+
+# HD2K, HD1080 (default), HD720 or VGA.
+resolution: HD1080
+jpeg_quality: 90
+
+# "zed" on the Jetson; "fake" sends rover/fake_images/{weed,leaf}.jpg (testing without cameras).
+camera: zed
+
+# Where pairs wait when an upload fails (retried with backoff). Default: rover/queue
+# queue_dir: /home/jetson/cropsager-queue

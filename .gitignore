@@ -44,3 +44,9 @@ example
 
 # server secrets
 .env
+
+# CropSager rover: local settings, token and queued photos
+rover/config.yaml
+rover/.env
+rover/queue/
+__pycache__/
