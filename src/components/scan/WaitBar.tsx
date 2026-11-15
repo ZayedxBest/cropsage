@@ -13,7 +13,7 @@ import { useTheme } from "@/theme";
 type Kind = "leaf" | "field";
 
 /** Recent check times in ms (weeds on our GPU service ~12 s; the first answer ~6 s), updated as checks finish. */
-const expected: Record<Kind, number> = { leaf: 6000, field: 12000 };
+const expected: Record<Kind, number> = { leaf: 6000, field: 20000 };
 
 export function recordWait(kind: Kind, ms: number) {
   expected[kind] = Math.round(0.5 * expected[kind] + 0.5 * Math.min(Math.max(ms, 1500), 120_000));
