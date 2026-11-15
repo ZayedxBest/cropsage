@@ -99,6 +99,7 @@ export const en = {
   stage_Vegetative: "Leafy, not yet flowering", stage_Flowering_Seeding: "Flowering or seeding", stage_Uncertain: "Growth stage not clear",
   sourceX: "Source: {x}.", notTranslated: "(not translated yet)", aboutResult: "About this result",
   aboutNoWeeds: "This check always names a weed, even in a clean field. Don’t use it to decide a field has no weeds.",
+  aboutMisses: "This check finds fewer than half of the weeds and often misses small seedlings. Your field may have more weeds than it shows.",
   aboutImpact: "The notes on each weed come from university weed guides. They were checked by the model’s author, not by an agronomist.",
   // Development only (not in the design): shown when the server runs in mock mode.
   mockBadge: "MOCK",

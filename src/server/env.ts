@@ -95,7 +95,7 @@ export const env = {
   baseModelUrl: () => need("BASE_MODEL_URL", process.env.BASE_MODEL_URL).replace(/\/+$/, ""),
   baseModelKey: () => process.env.BASE_MODEL_KEY || undefined,
   /**
-   * Our weed service (weed-vlm-service, contract v1). It has no authentication or TLS of its own, so
+   * Our weed service (weed-vlm-service 2.x, answer format 2). It has no authentication or TLS of its own, so
    * only this backend calls it: on this machine over plain http, anywhere else over https through a
    * reverse proxy, which can check WEEDS_KEY (sent as a Bearer token; the service itself ignores it).
    */

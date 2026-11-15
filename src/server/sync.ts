@@ -59,8 +59,8 @@ const FieldResult = z.object({
         h: z.number(),
       }),
     )
-    .max(12),
-  notes: z.array(z.enum(["no_weeds_never", "impact_unreviewed"])).max(5).optional(),
+    .max(20),
+  notes: z.array(z.enum(["no_weeds_never", "misses_plants", "impact_unreviewed"])).max(5).optional(),
   otherNotes: z.array(z.string().max(300)).max(5).optional(),
 });
 

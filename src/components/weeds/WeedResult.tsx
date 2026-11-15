@@ -109,7 +109,7 @@ export function About({ notes, otherNotes, hasImpact }: { notes: WeedNote[]; oth
   // The service always sends the impact note; it only means something when a weed has an impact sentence.
   const shown = notes.filter((n) => n !== "impact_unreviewed" || hasImpact);
   if (!shown.length && !otherNotes.length) return null;
-  const key: Record<WeedNote, StringKey> = { no_weeds_never: "aboutNoWeeds", impact_unreviewed: "aboutImpact" };
+  const key: Record<WeedNote, StringKey> = { no_weeds_never: "aboutNoWeeds", misses_plants: "aboutMisses", impact_unreviewed: "aboutImpact" };
   const lines = [
     ...shown.map((n) => t(key[n])),
     // Warnings we have no wording for yet come in English.

@@ -50,7 +50,7 @@ export type Weed = {
   h: number;
 };
 /** What the weed service's warnings say, shown under "About this result". */
-export type WeedNote = "no_weeds_never" | "impact_unreviewed";
+export type WeedNote = "no_weeds_never" | "misses_plants" | "impact_unreviewed";
 /** POST /api/weeds. overlayId: the plant-mask overlay kept on the server for 30 minutes; Save stores it. */
 /** `overlayUrl`: a 10-minute link to the weed service's picture of the plant masks (shown under the boxes). */
 export type WeedScan = { weeds: Weed[]; notes: WeedNote[]; otherNotes: string[]; overlayId: string | null; overlayUrl?: string | null };

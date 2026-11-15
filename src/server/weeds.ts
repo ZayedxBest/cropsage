@@ -8,47 +8,57 @@ import { ModelError } from "./llm";
 import type { Trace } from "./trace";
 
 /**
- * Our weed service (weed-vlm-service, contract v1; see its docs/INTEGRATION.md).
+ * Our weed service (weed-vlm-service 2.x, answer format `schema_version` "2"; see its docs/INTEGRATION.md).
  *
  *   POST {WEEDS_URL}/describe?include=analysis   multipart form, field "image" = the cleaned JPEG
  *
- * We use three parts of the answer:
- * - `legend`: the species left after the service's plant check (it hides hits on non-plant pixels).
- *   Only these are shown.
- * - `analysis.detections`: species, stage, box and impact sentence for each of them.
- * - `overlay_png_base64`: the photo with each plant's mask, stored with the saved check.
+ * We use four parts of the answer:
+ * - `analysis.plants`: one entry per plant (number, species, stage, box); several per species.
+ * - `plant_check`: per plant number, whether it passed the service's plant check (it hides hits on
+ *   non-plant pixels). Only plants that passed are shown, as on the service's own overlay.
+ * - `analysis.species_summary`: the impact text per species (for its most advanced stage).
+ * - `overlay_png_base64`: the photo with each plant's mask and number, stored with the saved check.
  * Its ready-made `text` is English only, so the app builds its own English/Arabic result instead.
  */
 const Impact = z.object({
-  sentence: z.string().min(1).max(600),
+  text: z.string().min(1).max(600),
   source_publisher: z.string().max(200),
   impact_status: z.string(),
 });
-const Detection = z.object({
+const Plant = z.object({
+  number: z.number().int().positive(),
   species: z.string(),
   stage: z.string().nullable(),
   box_xyxy: z.array(z.number()).length(4).nullable(),
-  impact: Impact.nullable(),
 });
 const Analysis = z.object({
-  schema_version: z.literal("1"),
+  schema_version: z.literal("2"),
   model_version: z.string().max(100),
   image: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }),
-  detections: z.array(Detection).max(50),
+  // at most 10 per species, 20 species
+  plants: z.array(Plant).max(200),
+  species_summary: z.array(z.object({ species: z.string(), impact: Impact.nullable() })).max(50),
 });
 const DescribeReply = z.object({
-  legend: z.array(z.object({ species: z.string() })).max(50),
   overlay_png_base64: z.string().nullable().optional(),
   warnings: z.array(z.string().max(1000)).max(20),
   analysis: Analysis,
+  // passed is null when a plant could not be checked (no mask); the service shows those.
+  plant_check: z.array(z.object({ number: z.number().int(), passed: z.boolean().nullable() })).max(200),
 });
 
 /** What the service's warnings say, as codes the app shows in the farmer's language. */
-export type WeedNote = "no_weeds_never" | "impact_unreviewed";
+// no_weeds_never came from service 1.x; kept for checks saved before 2.0.
+export type WeedNote = "no_weeds_never" | "misses_plants" | "impact_unreviewed";
 const KNOWN_NOTES: [RegExp, WeedNote][] = [
-  [/never answers 'no weeds'/i, "no_weeds_never"],
-  [/impact sentences are sourced and reviewed/i, "impact_unreviewed"],
+  [/finds fewer than half of the weed plants/i, "misses_plants"],
+  [/impact (sentences|texts) are sourced and reviewed/i, "impact_unreviewed"],
 ];
+/**
+ * Warnings that are not for the farmer: about the model's raw answer (cut off, dropped objects), the
+ * server set-up, or draft impact texts (which we never show). They go to the request log instead.
+ */
+const LOG_ONLY: RegExp[] = [/impact texts are drafts/i, /answer was cut off/i, /answer was not a readable/i, /were dropped/i, /masks are disabled/i];
 
 export type Weed = {
   label: WeedId | null;
@@ -69,7 +79,8 @@ export type WeedScan = {
   overlay: string | null;
 };
 
-const MAX_WEEDS = 12;
+/** Plants shown per photo (the service sends up to 10 per species). Keep in step with sync.ts. */
+const MAX_WEEDS = 20;
 /** The service's overlay is 0.3-3 MB; anything much bigger is not what we expect. */
 export const MAX_OVERLAY_B64 = 4_200_000;
 const clamp = (v: number, max = 1) => Math.min(max, Math.max(0, v));
@@ -84,14 +95,15 @@ export async function findWeeds(image: CleanImage, trace?: Trace): Promise<WeedS
   return toScan(reply, trace);
 }
 
-/** Keep the species that passed the plant check, validated against our catalog, top of the photo first. */
+/** Keep the plants that passed the plant check, validated against our catalog, top of the photo first. */
 function toScan(reply: z.infer<typeof DescribeReply>, trace?: Trace): WeedScan {
   const { width, height } = reply.analysis.image;
-  const passed = new Set(reply.legend.map((l) => l.species));
+  const failed = new Set(reply.plant_check.filter((c) => c.passed === false).map((c) => c.number));
+  const impacts = new Map(reply.analysis.species_summary.map((s) => [s.species, s.impact]));
   const dropped: string[] = [];
   const weeds: Weed[] = [];
-  for (const d of reply.analysis.detections) {
-    if (!passed.has(d.species)) {
+  for (const d of reply.analysis.plants) {
+    if (failed.has(d.number)) {
       dropped.push("plant check");
       continue;
     }
@@ -113,8 +125,9 @@ function toScan(reply: z.infer<typeof DescribeReply>, trace?: Trace): WeedScan {
       continue;
     }
     const stage = (WEED_STAGES as readonly string[]).includes(d.stage ?? "") ? (d.stage as WeedStage) : null;
-    // Only sentences the service marks as reviewed; "needs_check" ones are left out.
-    const impact = d.impact && d.impact.impact_status === "checked" ? { en: d.impact.sentence, source: d.impact.source_publisher } : null;
+    // Only texts the service marks as reviewed; "needs_check" drafts are left out.
+    const im = impacts.get(d.species);
+    const impact = im && im.impact_status === "checked" ? { en: im.text, source: im.source_publisher } : null;
     weeds.push({ label: d.species, stage, impact, x, y, w, h });
   }
   // top of the photo first, the order the scan beam finds them
@@ -123,9 +136,12 @@ function toScan(reply: z.infer<typeof DescribeReply>, trace?: Trace): WeedScan {
 
   const notes: WeedNote[] = [];
   const otherNotes: string[] = [];
+  const logged: string[] = [];
   for (const text of reply.warnings) {
     const code = KNOWN_NOTES.find(([re]) => re.test(text))?.[1];
-    if (code) {
+    if (LOG_ONLY.some((re) => re.test(text))) {
+      logged.push(text.slice(0, 50));
+    } else if (code) {
       if (!notes.includes(code)) notes.push(code);
     } else if (otherNotes.length < 5) {
       otherNotes.push(text.slice(0, 300));
@@ -134,7 +150,8 @@ function toScan(reply: z.infer<typeof DescribeReply>, trace?: Trace): WeedScan {
 
   const b64 = reply.overlay_png_base64;
   const overlay = b64 && b64.length <= MAX_OVERLAY_B64 && b64.startsWith("iVBORw0KGgo") ? b64 : null;
-  trace?.note(`weeds ${weeds.length} shown of ${reply.analysis.detections.length}${dropped.length ? ` (hid: ${dropped.join(", ")})` : ""}`);
+  trace?.note(`weeds ${weeds.length} shown of ${reply.analysis.plants.length}${dropped.length ? ` (hid: ${tally(dropped)})` : ""}`);
+  if (logged.length) trace?.note(`weed service said: ${logged.join(" | ")}`);
   return { weeds, notes, otherNotes, overlay };
 }
 
@@ -169,8 +186,15 @@ async function describe(image: CleanImage) {
     throw new ModelError("Weed service reply was not JSON", "weeds");
   }
   const parsed = DescribeReply.safeParse(body);
-  if (!parsed.success) throw new ModelError("Weed service reply didn't match contract v1", "weeds");
+  if (!parsed.success) throw new ModelError("Weed service reply didn't match answer format 2 (service 2.x)", "weeds");
   return parsed.data;
+}
+
+/** ["plant check", "plant check", "tiny box"] -> "2 plant check, 1 tiny box" */
+function tally(xs: string[]) {
+  const n = new Map<string, number>();
+  for (const x of xs) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].map(([x, k]) => `${k} ${x}`).join(", ");
 }
 
 /**
