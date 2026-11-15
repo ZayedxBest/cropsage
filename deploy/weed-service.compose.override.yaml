@@ -22,8 +22,12 @@ services:
   # - WEED_CTX: context size. A weed prompt is at most ~650 tokens (600 image tokens + text) plus an
   #   answer of at most 1,024 tokens (LLM_MAX_TOKENS), so 2048 is enough and needs half the memory of 4096.
   # - --cache-ram 0: as in the service's compose.yaml (stops llama.cpp's prompt cache filling the RAM).
+  # - Demo speed-up (changes what the model sees, so not the default): WEED_IMAGE_TOKENS=300 halves the
+  #   image tokens (600 = the training limit). On the GTX 1650 with WEED_GPU_LAYERS=19 WEED_KV=q8_0
+  #   WEED_FLASH=on: ~19-22 s per photo instead of ~24-28 s, same answers on our 5 test photos.
+  #   More layers or the q8_0 cache alone did not help: the card is too small for this model.
   llm-gpu:
-    command: ["-m", "/models/${LLM_MODEL:-weed_vlm_v2-Q4_K_M.gguf}", "--mmproj", "/models/weed_vlm_v2-mmproj-F16.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "${WEED_CTX:-2048}", "-np", "1", "--jinja", "--image-min-tokens", "64", "--image-max-tokens", "600", "-ngl", "${WEED_GPU_LAYERS:-16}", "--cache-ram", "0"]
+    command: ["-m", "/models/${LLM_MODEL:-weed_vlm_v2-Q4_K_M.gguf}", "--mmproj", "/models/weed_vlm_v2-mmproj-F16.gguf", "--host", "0.0.0.0", "--port", "8080", "-c", "${WEED_CTX:-2048}", "-np", "1", "--jinja", "--image-min-tokens", "64", "--image-max-tokens", "${WEED_IMAGE_TOKENS:-600}", "-ngl", "${WEED_GPU_LAYERS:-16}", "-fa", "${WEED_FLASH:-auto}", "-ctk", "${WEED_KV:-f16}", "-ctv", "${WEED_KV:-f16}", "--cache-ram", "0"]
     # CUDA compiles its kernels for the card on the first photo (90-105 s on the GTX 1650). Keeping
     # that cache in a volume makes it a one-time wait instead of one per container start.
     environment:
