@@ -1,6 +1,6 @@
 """Print the serial number and model of each connected ZED camera, to fill in config.yaml.
 
-    python -m rover.list_cameras
+    python3 -m rover.list_cameras
 """
 
 from __future__ import annotations
@@ -16,14 +16,20 @@ def main() -> int:
         return 1
     devices = sl.Camera.get_device_list()
     if not devices:
-        print("No ZED camera found. Check the USB 3 cables (blue ports, no hub) and run ZED_Explorer to test.")
+        print("No ZED camera found. Plug it straight into a Jetson USB 3 port (not the car's hub) and try again.")
         return 1
     print(f"{len(devices)} ZED camera(s):")
+    slow = 0
     for d in devices:
         print(f"  serial {d.serial_number}  model {d.camera_model}  state {d.camera_state}  path {d.path}")
-    print("\nCover one lens, or unplug one camera, to see which serial is which, then set")
-    print("weed_camera_serial and leaf_camera_serial in rover/config.yaml.")
-    return 0
+        if d.serial_number == 0:
+            slow += 1
+            print("    WARNING: serial 0 means this camera is connected at USB 2 speed only. Use a USB 3 cable")
+            print("    and a USB 3 port on the Jetson (straight in, not through the car's hub), then run this again.")
+    print("\nPut each camera in rover/config.yaml by its serial, for example:")
+    print("  cameras:\n    - {role: weed, serial: 12345678}")
+    print("Cover one lens, or unplug one camera, to see which serial is which.")
+    return 1 if slow else 0
 
 
 if __name__ == "__main__":

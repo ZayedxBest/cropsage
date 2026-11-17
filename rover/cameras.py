@@ -1,4 +1,5 @@
-"""The two ZED Mini cameras, told apart by serial number (never by USB port order), and a fake pair for tests."""
+"""The ZED Mini cameras listed in config.yaml, told apart by serial number (never by USB port order),
+and a fake camera for tests. Works with one camera (weed) now; the leaf camera is added in config.yaml."""
 
 from __future__ import annotations
 
@@ -130,6 +131,8 @@ class FakeCamera:
     def capture(self) -> bytes:
         if self.fail:
             raise CameraError(self.fail)
+        if not self.path.exists():
+            raise CameraError(f"fake {self.role} camera: {self.path.name} not found")
         return self.path.read_bytes()
 
     def status(self) -> dict:
@@ -137,19 +140,19 @@ class FakeCamera:
         return {"ok": ok, "serial": None, "model": "fake", "error": None if ok else (self.fail or "image missing")}
 
 
-class CameraPair:
-    """The weed and leaf cameras. A failure in one never stops the other."""
+class CameraSet:
+    """The cameras listed in config.yaml (one or both roles). A failure in one never stops the other.
+    A role that is not listed is "not set up": no photo and no error."""
 
     def __init__(self, cameras: dict):
-        self.cameras = cameras
-        self.errors: dict[str, str | None] = {r: None for r in ROLES}
+        self.cameras = cameras  # role -> camera, only the configured roles
+        self.errors: dict[str, str | None] = {r: None for r in cameras}
 
     @classmethod
-    def from_config(cls, cfg: Config) -> "CameraPair":
+    def from_config(cls, cfg: Config) -> "CameraSet":
         if cfg.camera == "fake":
-            return cls({r: FakeCamera(r) for r in ROLES})
-        serials = {"weed": cfg.weed_camera_serial, "leaf": cfg.leaf_camera_serial}
-        return cls({r: ZedCamera(r, serials[r], cfg.resolution, cfg.jpeg_quality) for r in ROLES})
+            return cls({c.role: FakeCamera(c.role) for c in cfg.cameras})
+        return cls({c.role: ZedCamera(c.role, c.serial, cfg.resolution, cfg.jpeg_quality) for c in cfg.cameras})
 
     def open(self) -> None:
         for role, cam in self.cameras.items():
@@ -172,7 +175,7 @@ class CameraPair:
                 self.errors[role] = None
             except Exception as e:  # noqa: BLE001
                 msg = str(e) or e.__class__.__name__
-                if not msg.startswith(role) and role not in msg:
+                if not msg.startswith(f"{role} camera") and not msg.startswith(f"fake {role} camera"):
                     msg = f"{role} camera: {msg}"
                 self.errors[role] = msg
                 shots[role] = Shot(None, msg[:200])
@@ -180,10 +183,19 @@ class CameraPair:
         return shots
 
     def status(self) -> dict:
+        """For the heartbeat: every role, configured or not."""
         out = {}
-        for role, cam in self.cameras.items():
-            s = cam.status()
+        for role in ROLES:
+            cam = self.cameras.get(role)
+            if cam is None:
+                out[role] = {"configured": False, "ok": False, "serial": None, "model": None, "error": None}
+                continue
+            s = {**cam.status(), "configured": True}
             if self.errors[role]:
                 s = {**s, "ok": False, "error": self.errors[role][:200]}
             out[role] = s
         return out
+
+
+# The old name, kept so earlier imports still work.
+CameraPair = CameraSet

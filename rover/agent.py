@@ -18,7 +18,7 @@ import time
 import uuid
 
 from . import __version__
-from .cameras import CameraPair
+from .cameras import CameraSet
 from .client import BackendError, Client, UploadRejected
 from .config import Config, ConfigError, load
 from .outbox import Outbox
@@ -29,9 +29,9 @@ HEARTBEAT_SECONDS = 10
 
 
 class Rover:
-    def __init__(self, cfg: Config, cameras: CameraPair | None = None, client: Client | None = None, outbox: Outbox | None = None):
+    def __init__(self, cfg: Config, cameras: "CameraSet | None" = None, client: "Client | None" = None, outbox: "Outbox | None" = None):
         self.cfg = cfg
-        self.cameras = cameras or CameraPair.from_config(cfg)
+        self.cameras = cameras or CameraSet.from_config(cfg)
         self.client = client or Client(cfg)
         self.outbox = outbox or Outbox(cfg.queue_dir)
         self.stop = threading.Event()
@@ -39,7 +39,7 @@ class Rover:
         self.capture_lock = threading.Lock()
 
     def take(self, request_id: str | None = None, source: str = "rover") -> dict:
-        """Take one photo from each camera and upload the pair. If the upload fails, the pair waits in
+        """Take one photo from each configured camera and upload them. If the upload fails, the pair waits in
         the local queue. Returns what was sent (for logs and tests)."""
         with self.capture_lock:
             shots = self.cameras.capture()
@@ -48,8 +48,10 @@ class Rover:
             "ts": int(time.time() * 1000),
             "requestId": request_id,
             "source": "app" if request_id else source,
-            "weedError": shots["weed"].error,
-            "leafError": shots["leaf"].error,
+            # Only for a configured camera that failed. A role that is not set up sends neither a photo
+            # nor an error, and the app says calmly that this camera is not connected.
+            "weedError": shots["weed"].error if "weed" in shots else None,
+            "leafError": shots["leaf"].error if "leaf" in shots else None,
         }
         files = {role: s.jpeg for role, s in shots.items() if s.jpeg}
         for role, s in shots.items():
@@ -128,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
         log.error("%s", e)
         return 2
     rover = Rover(cfg)
-    log.info("rover %s -> %s (cameras: %s)", cfg.rover_id, cfg.backend_url, cfg.camera)
+    log.info("rover %s -> %s (%s cameras: %s)", cfg.rover_id, cfg.backend_url, cfg.camera, ", ".join(f"{c.role} {c.serial}" for c in cfg.cameras))
     rover.start()
     # TODO(step 2+): driving along the rows, AprilTags, stop-and-shoot and reports start here.
     try:

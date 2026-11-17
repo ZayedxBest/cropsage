@@ -16,9 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from rover.agent import Rover
-from rover.cameras import CameraPair, FakeCamera
+from rover.cameras import CameraSet, FakeCamera
 from rover.client import BackendError, Client
-from rover.config import Config, ConfigError, load
+from rover.config import CameraConfig, Config, ConfigError, load
 from rover.outbox import Outbox
 
 TOKEN = "t" * 40
@@ -106,13 +106,12 @@ class AgentTest(unittest.TestCase):
         self.cfg = Config(
             backend_url=f"http://127.0.0.1:{self.server.server_port}",
             rover_id="test-rover",
-            weed_camera_serial=None,
-            leaf_camera_serial=None,
+            cameras=[CameraConfig("weed", 0), CameraConfig("leaf", 0)],
             camera="fake",
             queue_dir=Path(self.tmp.name) / "queue",
             token=TOKEN,
         )
-        self.cameras = CameraPair({r: FakeCamera(r) for r in ("weed", "leaf")})
+        self.cameras = CameraSet({r: FakeCamera(r) for r in ("weed", "leaf")})
         self.rover = Rover(self.cfg, cameras=self.cameras)
         self.rover.cameras.open()
 
@@ -151,6 +150,45 @@ class AgentTest(unittest.TestCase):
         status = self.cameras.status()
         self.assertFalse(status["leaf"]["ok"])
         self.assertTrue(status["weed"]["ok"])
+
+    def test_one_configured_camera_sends_one_photo_and_no_error(self):
+        # Today's Jetson: only the weed camera is set up. The leaf role is "not set up", not "failed".
+        cfg = Config(**{**self.cfg.__dict__, "cameras": [CameraConfig("weed", 10028057)]})
+        rover = Rover(cfg, cameras=CameraSet.from_config(cfg))
+        rover.cameras.open()
+        meta = rover.take()
+        self.assertTrue(meta["uploaded"])
+        up = self.stub.uploads[0]
+        self.assertEqual(set(up["files"]), {"weed"})
+        self.assertNotIn("weedError", up["fields"])
+        self.assertNotIn("leafError", up["fields"])
+        rover.heartbeat_once()
+        cams = self.stub.heartbeats[0]["cameras"]
+        self.assertTrue(cams["weed"]["configured"])
+        self.assertTrue(cams["weed"]["ok"])
+        self.assertEqual(cams["leaf"], {"configured": False, "ok": False, "serial": None, "model": None, "error": None})
+
+    def test_two_configured_cameras_one_missing(self):
+        # Both listed, but the leaf camera is not there (here: its fake image is missing).
+        imgs = Path(self.tmp.name) / "imgs"
+        imgs.mkdir()
+        (imgs / "weed.jpg").write_bytes((Path(__file__).parents[1] / "fake_images" / "weed.jpg").read_bytes())
+        cams = CameraSet({"weed": FakeCamera("weed", imgs), "leaf": FakeCamera("leaf", imgs)})
+        rover = Rover(self.cfg, cameras=cams)
+        cams.open()
+        self.assertIn("not found", cams.errors["leaf"])
+        meta = rover.take()
+        self.assertTrue(meta["uploaded"])
+        up = self.stub.uploads[0]
+        self.assertEqual(set(up["files"]), {"weed"})
+        self.assertIn("leaf camera", up["fields"]["leafError"])
+        self.assertNotIn("weedError", up["fields"])
+        rover.heartbeat_once()
+        hb = self.stub.heartbeats[0]["cameras"]
+        self.assertTrue(hb["weed"]["ok"])
+        self.assertTrue(hb["leaf"]["configured"])
+        self.assertFalse(hb["leaf"]["ok"])
+        self.assertTrue(hb["leaf"]["error"])
 
     def test_failed_upload_waits_in_queue_then_retries(self):
         self.stub.fail_uploads = 1
@@ -227,16 +265,35 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaises(ConfigError):
             load(p, need_token=False)
 
-    def test_zed_needs_two_different_serials(self):
-        p = self.write("backend_url: http://x\nrover_id: r1\nweed_camera_serial: 123\nleaf_camera_serial: 123\n")
-        with self.assertRaises(ConfigError):
-            load(p, need_token=False)
+    def test_one_camera_is_a_valid_config(self):
+        p = self.write("backend_url: http://x\nrover_id: r1\ncameras:\n  - {role: weed, serial: 10028057}\n")
+        cfg = load(p, need_token=False)
+        self.assertEqual([(c.role, c.serial) for c in cfg.cameras], [("weed", 10028057)])
+        self.assertIsNone(cfg.camera_for("leaf"))
+
+    def test_two_cameras(self):
+        p = self.write("backend_url: http://x\nrover_id: r1\ncameras:\n  - {role: weed, serial: 1}\n  - {role: leaf, serial: 2}\n")
+        self.assertEqual([c.role for c in load(p, need_token=False).cameras], ["weed", "leaf"])
+
+    def test_bad_camera_lists_are_refused(self):
+        bad = [
+            "cameras: []\n",  # no camera (zed)
+            "cameras:\n  - {role: weed}\n",  # no serial
+            "cameras:\n  - {role: soil, serial: 1}\n",  # unknown role
+            "cameras:\n  - {role: weed, serial: 1}\n  - {role: weed, serial: 2}\n",  # role twice
+            "cameras:\n  - {role: weed, serial: 1}\n  - {role: leaf, serial: 1}\n",  # serial twice
+            "weed_camera_serial: 1\n",  # the old format
+        ]
+        for text in bad:
+            with self.subTest(text=text), self.assertRaises(ConfigError):
+                load(self.write("backend_url: http://x\nrover_id: r1\n" + text), need_token=False)
 
     def test_defaults(self):
         p = self.write("backend_url: http://x:8081/\nrover_id: r1\ncamera: fake\n")
         cfg = load(p, need_token=False)
         self.assertEqual(cfg.backend_url, "http://x:8081")
-        self.assertEqual(cfg.resolution, "HD1080")
+        self.assertEqual(cfg.resolution, "HD720")
+        self.assertEqual([c.role for c in cfg.cameras], ["weed", "leaf"])  # fake with no list: both roles
         self.assertEqual(cfg.jpeg_quality, 90)
 
 
