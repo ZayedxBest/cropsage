@@ -176,7 +176,15 @@ function seenText(t: (k: "roverJustNow" | "roverMinAgo" | "roverHoursAgo" | "rov
 function Status({ overview }: { overview: Extract<RoverOverview, { linked: true }> }) {
   const { c, t, rtl, z } = useTheme();
   const { online, lastSeen, cameras } = overview.rover;
-  const broken = online && cameras ? (["weed", "leaf"] as const).filter((k) => !cameras[k].ok) : [];
+  // One line per camera while online: connected, not working, or not connected (not set up on the car yet).
+  const camLines = online && cameras
+    ? (["weed", "leaf"] as const).map((k) => {
+        const cam = t(k === "weed" ? "weedCam" : "leafCam");
+        const info = cameras[k];
+        if (info.configured === false) return { k, text: fill(t("camNotConnected"), { cam }), ok: false, calm: true };
+        return { k, text: fill(t(info.ok ? "camOk" : "camNotWorking"), { cam }), ok: info.ok, calm: false };
+      })
+    : [];
   return (
     <View style={[styles.card, { backgroundColor: c.film }]} accessibilityLiveRegion="polite">
       <View style={[row(rtl), styles.statusRow]}>
@@ -184,10 +192,11 @@ function Status({ overview }: { overview: Extract<RoverOverview, { linked: true 
         <Text style={[styles.status, { color: c.ink, fontSize: 19 * z }]}>{online ? t("roverOnline") : t("roverOffline")}</Text>
         <Text style={[styles.seen, start(rtl), { color: c.muted, fontSize: 15 * z }]}>{fill(t("roverSeen"), { t: seenText(t, lastSeen) })}</Text>
       </View>
-      {broken.map((k) => (
-        <Text key={k} style={[styles.warn, start(rtl), { color: c.ink, fontSize: 15 * z }]}>
-          {fill(t("camNotWorking"), { cam: t(k === "weed" ? "weedCam" : "leafCam") })}
-        </Text>
+      {camLines.map((l) => (
+        <View key={l.k} style={[row(rtl), styles.camRow]}>
+          <View style={[styles.camDot, { backgroundColor: l.ok ? c.frond : l.calm ? c.muted : c.amber }]} />
+          <Text style={[styles.warn, start(rtl), { color: l.calm ? c.muted : c.ink, fontSize: 15 * z }]}>{l.text}</Text>
+        </View>
       ))}
     </View>
   );
@@ -197,15 +206,16 @@ function Status({ overview }: { overview: Extract<RoverOverview, { linked: true 
 function CaptureRow({ cap, fresh }: { cap: CaptureSummary; fresh: boolean }) {
   const { c, t, rtl, z, lang } = useTheme();
   const when = `${dayLabel(cap.ts, lang, t("today"))} ${new Date(cap.ts).toLocaleTimeString(lang === "ar" ? "ar-AE" : "en-GB", { hour: "2-digit", minute: "2-digit" })}`;
-  const statusText = (s: CaptureSummary["weed"]["status"]) =>
-    s === "missing" ? t("statusMissing") : s === "failed" ? t("statusFailed") : s === "done" ? "" : s === "analysing" ? t("statusChecking") : t("statusWaiting");
-  const weed = cap.weed.status === "done" && cap.weed.result ? (cap.weed.result.weeds.length ? weedCount(t, cap.weed.result.weeds.length, "nWeeds") : t("noWeeds")) : statusText(cap.weed.status);
+  // missing with no error: that camera is not set up on the car (a calm "Not connected").
+  const statusText = (s: CaptureSummary["weed"]["status"], err: string | null) =>
+    s === "missing" ? (err ? t("statusMissing") : t("notConnected")) : s === "failed" ? t("statusFailed") : s === "done" ? "" : s === "analysing" ? t("statusChecking") : t("statusWaiting");
+  const weed = cap.weed.status === "done" && cap.weed.result ? (cap.weed.result.weeds.length ? weedCount(t, cap.weed.result.weeds.length, "nWeeds") : t("noWeeds")) : statusText(cap.weed.status, cap.weed.error);
   const leaf =
     cap.leaf.status === "done" && cap.leaf.result
       ? cap.leaf.result.recognized
         ? disease(lang, cap.leaf.result.diseaseId)
         : t("leafNotKnown")
-      : statusText(cap.leaf.status);
+      : statusText(cap.leaf.status, cap.leaf.error);
   return (
     <Pressable
       onPress={() => router.push(route(`/rover/${cap.id}`))}
@@ -281,7 +291,9 @@ const styles = StyleSheet.create({
   dot: { width: 14, height: 14, borderRadius: 7 },
   status: { fontFamily: body[600] },
   seen: { fontFamily: body[400], flex: 1 },
-  warn: { fontFamily: body[600], marginTop: 8 },
+  warn: { fontFamily: body[600], flexShrink: 1 },
+  camRow: { alignItems: "center", gap: 8, marginTop: 8 },
+  camDot: { width: 9, height: 9, borderRadius: 5 },
   progress: { alignItems: "center", gap: 10, minHeight: 44, marginTop: 8 },
   note: { fontFamily: body[400], lineHeight: 22 },
   coming: { fontFamily: body[400], borderWidth: 1, borderStyle: "dashed", borderRadius: 14, padding: 12, marginTop: 8 },

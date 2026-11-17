@@ -77,7 +77,8 @@ export type CaptureDetail = CaptureSummary & {
   leaf: CaptureSummary["leaf"] & { photoUrl: string | null };
 };
 export type CaptureRequest = { id: string; createdAt: number; status: "pending" | "taken" | "done" | "failed"; captureId: string | null };
-export type RoverCamera = { ok: boolean; serial?: number | null; model?: string | null; error?: string | null };
+/** configured false: this camera is not set up on the rover yet (missing in older heartbeats: true). */
+export type RoverCamera = { configured?: boolean; ok: boolean; serial?: number | null; model?: string | null; error?: string | null };
 export type RoverOverview =
   | { linked: false }
   | {

@@ -8,7 +8,7 @@ import { ScanPhoto } from "@/components/scan/ScanPhoto";
 import { BigName, Meta, Verdict } from "@/components/scan/Verdict";
 import { Bar, BackButton, Spacer } from "@/components/ui/Bar";
 import { About, WeedBoxes, WeedList, WeedOverlay } from "@/components/weeds/WeedResult";
-import { weedCount } from "@/i18n/format";
+import { fill, weedCount } from "@/i18n/format";
 import { ApiError, roverCapture, type ApiErrorKind } from "@/lib/api";
 import { dayLabel } from "@/lib/dates";
 import { startDebate } from "@/lib/debateRun";
@@ -116,7 +116,7 @@ export default function RoverCapture() {
                 <About notes={cap.weed.result.notes} otherNotes={cap.weed.result.otherNotes} hasImpact={weeds.some((w) => !!w.impact)} />
               </Verdict>
             ) : (
-              <PartStatus status={cap.weed.status} error={cap.weed.error} />
+              <PartStatus role="weed" status={cap.weed.status} error={cap.weed.error} />
             )}
 
             {/* Leaf camera */}
@@ -125,7 +125,7 @@ export default function RoverCapture() {
             {cap.leaf.status === "done" && cap.leaf.result ? (
               <LeafAnswer answer={cap.leaf.result} onSecond={secondOpinion} bottomInset={0} fill={false} rise={false} />
             ) : (
-              <PartStatus status={cap.leaf.status} error={cap.leaf.error} />
+              <PartStatus role="leaf" status={cap.leaf.status} error={cap.leaf.error} />
             )}
           </>
         )}
@@ -139,9 +139,20 @@ function Section({ title }: { title: string }) {
   return <Text style={[styles.section, start(rtl), { color: c.ink, fontSize: 20 * z }]}>{title}</Text>;
 }
 
-/** A photo that is still being checked, failed, or never came (the camera failed). */
-function PartStatus({ status, error }: { status: CapturePhotoStatus; error: string | null }) {
+/**
+ * A photo that is still being checked, failed, or never came. Missing with no error means that camera
+ * is not set up on the car yet (today: the leaf camera): a calm note, not an error.
+ */
+function PartStatus({ role, status, error }: { role: "weed" | "leaf"; status: CapturePhotoStatus; error: string | null }) {
   const { c, t, rtl, z } = useTheme();
+  if (status === "missing" && !error) {
+    return (
+      <View style={[styles.part, { backgroundColor: c.film }]}>
+        <Text style={[styles.partText, start(rtl), { color: c.ink, fontSize: 17 * z }]}>{fill(t("camNotConnected"), { cam: t(role === "weed" ? "weedCam" : "leafCam") })}</Text>
+        <Text style={[styles.note, start(rtl), { color: c.muted, fontSize: 15 * z }]}>{t("camNotConnectedSub")}</Text>
+      </View>
+    );
+  }
   const text = status === "missing" ? t("statusMissing") : status === "failed" ? t("statusFailed") : status === "analysing" ? t("statusChecking") : t("statusWaiting");
   return (
     <View style={[styles.part, { backgroundColor: c.film }]} accessibilityLiveRegion="polite">

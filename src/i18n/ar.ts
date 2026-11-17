@@ -110,7 +110,7 @@ export const ar: Strings = {
   roverOfflineHint: "شغّل الروبوت. يعمل الزر عندما يظهر «متصل».",
   roverCaptures: "صور من الروبوت", roverNoCaptures: "لا توجد صور بعد. اضغط «التقط الصور».",
   roverFromApp: "من التطبيق", roverFromCar: "من الروبوت نفسه",
-  weedCam: "كاميرا الأعشاب", leafCam: "كاميرا الأوراق", camNotWorking: "{cam} لا تعمل",
+  weedCam: "كاميرا الأعشاب", leafCam: "كاميرا الأوراق", camNotWorking: "{cam} لا تعمل", camOk: "{cam}: متصلة", camNotConnected: "{cam} غير متصلة", notConnected: "غير متصلة", camNotConnectedSub: "الكاميرا الأخرى فقط تلتقط الصور حالياً.",
   statusWaiting: "بانتظار الفحص", statusChecking: "نفحص…", statusFailed: "تعذّر فحص هذه الصورة", statusMissing: "لا توجد صورة من هذه الكاميرا",
   leafNotKnown: "لم نتعرّف على الورقة",
   roverLinkTitle: "اربط هذا الهاتف بالروبوت", roverLinkSub: "على الروبوت، شغّل python -m rover.pair واكتب الرمز الذي يظهر.",

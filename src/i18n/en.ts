@@ -111,7 +111,7 @@ export const en = {
   roverOfflineHint: "Turn on the rover. The button works when it shows Online.",
   roverCaptures: "Photos from the rover", roverNoCaptures: "No photos yet. Tap Take photos.",
   roverFromApp: "From the app", roverFromCar: "Taken on the rover",
-  weedCam: "Weed camera", leafCam: "Leaf camera", camNotWorking: "{cam} is not working",
+  weedCam: "Weed camera", leafCam: "Leaf camera", camNotWorking: "{cam} is not working", camOk: "{cam}: connected", camNotConnected: "{cam} not connected", notConnected: "Not connected", camNotConnectedSub: "Only the other camera takes photos for now.",
   statusWaiting: "Waiting to be checked", statusChecking: "Checking…", statusFailed: "Couldn't check this photo", statusMissing: "No photo from this camera",
   leafNotKnown: "Leaf not recognized",
   roverLinkTitle: "Link this phone to the rover", roverLinkSub: "On the rover, run python -m rover.pair and type the code it shows.",
