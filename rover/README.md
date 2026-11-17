@@ -1,19 +1,23 @@
-# CropSager rover agent (step 1: the two cameras)
+# CropSager rover agent (step 1: the cameras)
 
-Runs on the rover's Jetson (Yahboom ROSMASTER R2). It opens the two ZED Mini cameras, sends the
-CropSage backend a heartbeat every 10 s, waits for "Take photos" requests from the app, and uploads
-each photo pair. The Jetson only makes outgoing requests; nothing listens on the car.
+Runs on the rover's Jetson (Yahboom ROSMASTER R2; JetPack 5.1.1, Ubuntu 20.04, **Python 3.8**, ZED SDK
+4.2.5). It opens the ZED Mini cameras listed in `config.yaml`, sends the CropSage backend a heartbeat
+every 10 s (with which cameras are connected), waits for "Take photos" requests from the app, and
+uploads the photos. The Jetson only makes outgoing requests; nothing listens on the car.
 
-| Camera | Where | Config key |
-| --- | --- | --- |
-| Weed camera | End of the boom, 40 cm up, looking straight down at the soil | `weed_camera_serial` |
-| Leaf camera | On the mast, tilted 20 degrees, looking sideways at the leaves | `leaf_camera_serial` |
+| Role | Where |
+| --- | --- |
+| `weed` | End of the boom, 40 cm up, looking straight down at the soil |
+| `leaf` | On the mast, tilted 20 degrees, looking sideways at the leaves |
 
-The cameras are told apart by **serial number**, never by USB port order. Plug both straight into
-the Jetson's USB 3 ports (no hub).
+The cameras are told apart by **serial number**, never by USB port order. Plug them straight into
+the Jetson's USB 3 ports, never the car's hub. **One camera is enough:** today only serial 10028057
+(the weed camera) is set up; the app shows "Leaf camera not connected". When the second camera
+arrives, add one line to `config.yaml` and restart the agent; no code changes.
 
-Each capture grabs a fresh frame from each camera and sends the rectified **left** image as JPEG. If
-one camera fails, the other photo is still sent, and the app shows which camera failed. If the upload
+Each capture grabs a few frames from each camera (so the exposure settles) and sends the rectified
+**left** image as JPEG. If a configured camera fails, the other photo is still sent, and the app shows
+which camera failed. If the upload
 fails (no Wi-Fi, backend down), the pair is saved in `rover/queue/` and retried with backoff
 (5 s, doubling up to 5 minutes). Uploads carry a capture id, so a retry never makes a duplicate.
 
@@ -39,11 +43,16 @@ in `agent.py` (see the TODO in `main`).
 
 `rover/config.yaml` (copy from `config.example.yaml`):
 
-- `backend_url`: the CropSage backend. For now, the Expo dev server on the laptop, for example
-  `http://172.20.10.2:8081` (see "Network" in the main README).
+- `backend_url`: the CropSage backend. For now, the Expo dev server on the laptop on the iPhone
+  hotspot: `http://172.20.10.2:8081` (see "Network" in the main README).
 - `rover_id`: lowercase letters, digits and dashes, for example `cropsager-1`.
-- `weed_camera_serial`, `leaf_camera_serial`: from `python -m rover.list_cameras`.
-- `resolution`: `HD1080` (default), `HD2K`, `HD720` or `VGA`.
+- `cameras`: a list of `{role: weed|leaf, serial: ...}`, serials from `python3 -m rover.list_cameras`.
+  One entry is valid. Today:
+  ```yaml
+  cameras:
+    - {role: weed, serial: 10028057}
+  ```
+- `resolution`: `HD720` (default), `HD1080`, `HD2K` or `VGA`.
 - `jpeg_quality`: 90 by default.
 - `camera`: `zed`, or `fake` to test without cameras.
 
@@ -57,12 +66,14 @@ An environment variable `ROVER_TOKEN` (for example from systemd) also works and 
 
 ## Install on the Jetson
 
-1. Install the ZED SDK for your JetPack version from stereolabs.com, then its Python API:
-   `python3 /usr/local/zed/get_python_api.py` (this installs `pyzed` and numpy).
+1. The ZED SDK (4.2.5) and `pyzed` are already installed on our Jetson; don't upgrade or reinstall
+   them. On a new Jetson: the ZED SDK for its JetPack, then `python3 /usr/local/zed/get_python_api.py`.
 2. Copy the `rover/` folder into `~/cropsager/` (so it is `~/cropsager/rover/`).
-3. `cd ~/cropsager && python3 -m pip install -r rover/requirements.txt`
-4. `python3 -m rover.list_cameras`, then fill in `rover/config.yaml` and `rover/.env`.
-5. Test: `python3 -m rover.capture`. The pair shows up in the app under CropSager.
+3. `cd ~/cropsager && python3 -m pip install --user -r rover/requirements.txt` (PyYAML, Pillow; pip
+   picks versions that support Python 3.8).
+4. `python3 -m rover.list_cameras`, then fill in `rover/config.yaml` and `rover/.env`. A camera with
+   serial 0 is on USB 2 speed: use a USB 3 cable and port.
+5. Test: `python3 -m rover.capture`. The photo shows up in the app under CropSager.
 6. Link your phone: `python3 -m rover.pair`, then type the code in the app (CropSager > Link this phone).
 
 ## Start at boot (systemd)
@@ -81,4 +92,5 @@ journalctl -u cropsager-rover -f          # live log
 ## Test on a laptop (no ZED cameras)
 
 Set `camera: fake` in `config.yaml`, then `python -m rover.agent`. It sends `fake_images/weed.jpg`
-and `fake_images/leaf.jpg`. Tests: `python -m unittest discover -s rover/tests -t .` from the repo root.
+and `fake_images/leaf.jpg`. Tests: `python -m unittest discover -s rover/tests -t .` from the repo root. They also run on Python 3.8, the Jetson's:
+`python -m uv run --no-project --python 3.8 --with-requirements rover/requirements.txt -- python -m unittest discover -s rover/tests -t .`
