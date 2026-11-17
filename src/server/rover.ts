@@ -68,6 +68,8 @@ export async function requireRover(request: Request): Promise<void> {
 }
 
 const CameraInfo = z.object({
+  /** false: this role is not in the rover's config.yaml yet (e.g. the leaf camera before it arrives). */
+  configured: z.boolean().default(true),
   ok: z.boolean(),
   serial: z.number().int().nonnegative().nullable().optional(),
   model: z.string().max(40).nullable().optional(),
@@ -156,16 +158,17 @@ async function readPhoto(form: Form, name: "weed" | "leaf"): Promise<CleanImage 
   return cleanJpeg(new Uint8Array(await file.arrayBuffer()), MAX_ROVER_PHOTO_BYTES);
 }
 
+/** No photo and no error: that camera is not set up on the rover yet (the app says "not connected"). */
 const part = (path: string | null, error: string | undefined): CapturePart => ({
   status: path ? "uploaded" : "missing",
   path,
-  error: path ? null : (error ?? "No photo"),
+  error: path ? null : (error ?? null),
   result: null,
 });
 
 /**
- * A photo pair from the rover. Either photo may be missing when its camera failed (the rover says
- * which in weedError / leafError). A retried upload of the same capture id changes nothing.
+ * Photos from the rover: one or two (weed, leaf). A photo is missing when its camera failed (the rover
+ * says which in weedError / leafError) or is not set up (no error). A retried upload of the same capture id changes nothing.
  */
 export async function uploadCapture(request: Request): Promise<{ id: string; duplicate: boolean }> {
   const body = await readLimited(request, MAX_UPLOAD_BYTES);

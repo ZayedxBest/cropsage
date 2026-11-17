@@ -116,7 +116,21 @@ describe("rover upload", () => {
     assert.equal((await upload({ roverId: "Bad Rover!" }, { weed: weedJpg })).status, 400);
   });
 
-  test("a normal pair is stored, analysed and shown to linked phones only", async () => {
+  test("one-photo upload (only the weed camera is set up): analysed, leaf calmly missing", async () => {
+    const captureId = randomUUID();
+    assert.equal((await upload({ captureId }, { weed: weedJpg })).status, 201);
+    const phone = await linkedPhone();
+    const c = await waitFor(async () => {
+      const c = await (await fetch(`${BASE}/api/rover/captures/${captureId}`, { headers: phone })).json();
+      return c.weed.status === "done" ? c : null;
+    });
+    assert.ok(Array.isArray(c.weed.result.weeds), "weed result");
+    assert.equal(c.leaf.status, "missing");
+    assert.equal(c.leaf.error, null, "not set up is not an error");
+    assert.equal(c.leaf.photoUrl, null);
+  });
+
+  test("two-photo upload: a normal pair is stored, analysed and shown to linked phones only", async () => {
     const captureId = randomUUID();
     const res = await upload({ captureId }, { weed: weedJpg, leaf: leafJpg });
     assert.equal(res.status, 201);
@@ -151,6 +165,25 @@ describe("rover upload", () => {
     assert.equal(c.leaf.status, "missing");
     assert.match(c.leaf.error, /leaf camera/);
     assert.equal(c.leaf.photoUrl, null);
+  });
+});
+
+describe("rover heartbeat", () => {
+  test("a camera that is not set up is shown as such", async () => {
+    const roverId = `${ROVER}-one`;
+    const res = await fetch(`${BASE}/api/rover/heartbeat`, {
+      method: "POST",
+      headers: rover({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        roverId,
+        cameras: {
+          weed: { configured: true, ok: true, serial: 10028057, model: "ZED_M" },
+          leaf: { configured: false, ok: false, serial: null, model: null, error: null },
+        },
+        queued: 0,
+      }),
+    });
+    assert.equal(res.status, 204);
   });
 });
 
