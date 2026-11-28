@@ -1,22 +1,101 @@
-# Welcome to your Expo app 👋
+# CropSage
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+CropSage is a mobile app that tells greenhouse farmers what is wrong with their plants. Point the phone at a
+leaf and it names the disease. Point it at the soil and it finds each weed, names the species and growth
+stage, and outlines it on the photo. CropSager, a small autonomous rover, does the same thing row by row
+so nobody has to walk the greenhouse.
 
-## Get started
+It is our senior graduation project at UAE University (College of Computing and Artificial Intelligence,
+Fall 2026), and it has moved past the classroom: Al Ain Aquaponics Farms agreed to host pilots, the project
+received AED 100,000 from UAEU's Research to Commercialization program, and a patent disclosure has been
+filed.
 
-1. Install dependencies
+![CropSage poster](docs/cropsage-poster.png)
 
-   ```bash
-   npm install
-   ```
+## Why
 
-2. Start the app
+Most greenhouses in the UAE are still scouted by hand. An agronomist checks plants row by row, a large
+complex takes days, and most farms spray on a schedule whether there is a pest or not. General-purpose
+vision models aren't reliable enough to replace that person. We wanted something a farmer could trust,
+that runs on hardware a farm can actually afford, and that speaks Arabic.
 
-   ```bash
-   npx expo start
-   ```
+## How it works
 
-## Weed service
+A photo comes in from the phone or the rover, goes through the backend (image cleanup, answer checks,
+identity and rate limits, a job queue), and lands in one of two engines.
+
+**Disease engine.** A fast classifier gives the first answer in a couple of seconds. It is our own model:
+DINOv2, DINOv3 and CLIP features fused, with a prototype head over the disease catalog. If the farmer
+wants a second opinion, three open-source vision-language models ("Sprout", "Straw Hat" and "Leafy") look
+at the same leaf, argue it out over rounds, and a judge model writes the final answer in plain language.
+The debate design comes from our VIDA+PANDA paper (see below).
+
+**Weed engine.** A Qwen3-VL 8B model fine-tuned on our own dataset (14,522 photos, 33 species, 3 growth
+stages) finds each plant and names its species and stage, and SAM 2 draws the outline. It runs fully
+offline on one GPU. This service was built by Tahnoon Almazrouei and lives in its own repo
+(`weed-vlm-service`); this app calls it.
+
+**CropSager.** A Yahboom ROSMASTER R2 with a Jetson and ZED Mini cameras: one looking straight down for
+weeds, one angled at the leaves. The agent in `rover/` sends a heartbeat, waits for a "Take photos"
+request from the app and uploads the pair. The car only makes outgoing requests, so nothing listens on it.
+
+Answers come back in English or Arabic.
+
+## Results
+
+| | Before | After |
+| --- | --- | --- |
+| Weed species F1 (fine-tuning on our dataset) | 25% | 83% |
+| Weed growth stage accuracy | 51% | 85% |
+| Free open-source model on disease diagnosis (debate) | 18% alone | 30% after debate, same as a paid model alone |
+
+The weed engine scores 0.80 species F1 on 1,159 photos it never saw during training, at about 1.9 s per
+photo on an 8 GB GPU. The debate numbers come from 1,219 leaf photos. One thing we didn't expect: the paid
+models rarely change their minds in a debate, while the weaker open-source ones learn the most from it.
+
+## Stack
+
+- **App:** Expo / React Native, TypeScript, Expo Router, Zustand, i18next (English and Arabic)
+- **Backend:** Expo server API routes (`src/app/api`), logic in `src/server`, Zod for every model answer
+- **Storage:** Supabase (Postgres + storage), migrations in `supabase/migrations`
+- **Models:** our classifier service, three open-source VLM experts plus a judge over OpenAI-compatible
+  APIs, the weed service (Qwen3-VL 8B + SAM 2) in Docker
+- **Rover:** Python 3.8 on a Jetson (JetPack 5.1.1), ZED SDK
+
+## Project status
+
+- The disease and weed flows work end to end in the app.
+- CropSager step 1 (cameras, pairing, uploads, results in the app) is built and tested end to end with a
+  fake camera. It hasn't run on the car yet; the open problem is networking on the university Wi-Fi.
+- Next: the second (leaf) camera, field runs at Al Ain Aquaponics Farms, and the GITEX demo.
+
+## Research behind it
+
+- M. Al Juboori, Z. Abbas, Z. Al Aghbari, F. Ullah, M. Ur Rehman. *A Multi-Agent Vision-Language Debate
+  Framework for Zero-Shot Crop Disease Diagnosis.* Frontiers in Plant Science, vol. 17, 2026.
+  [doi:10.3389/fpls.2026.1890016](https://doi.org/10.3389/fpls.2026.1890016)
+- *From Pixels to Diagnosis: A Survey of Vision-Language Models for Plant Disease Detection.* Under review,
+  Smart Agricultural Technology.
+- *Every plant, every stage: fine-tuning a compact vision-language model for weed species and
+  growth-stage recognition.* In preparation (the weed engine).
+
+## Team
+
+Abdulaziz Almarzooqi, Tahnoon Almazrouei, Mustafa Al Juboori, Zayed Al Aghbari and Abdullah Al Adawi.
+Advisor: Dr. Mobeen Ur Rehman.
+
+## Running it locally
+
+```bash
+npm install
+cp .env.example .env      # fill in the model endpoints, or set MOCK_AI=1 and MOCK_STORAGE=1
+npx expo start
+```
+
+With `MOCK_AI=1` and `MOCK_STORAGE=1` the app runs without any model servers or Supabase, which is the
+quickest way to click through it. Tests: `npm test` (API tests plus the rover agent tests).
+
+### Weed service
 
 Weed checks use our teammate's weed service (`weed-vlm-service` 2.x, answer format 2), checked out next to
 this repo as `../weed-vlm-service`. Only our backend calls it: it has no authentication, rate limit or
@@ -64,7 +143,7 @@ logs a line such as `[api] POST /api/weeds 200 9.6s  weeds=weed_vlm_v2-Q4_K_M  [
 - Stop it with `docker compose -f compose.yaml -f ../cropsage/deploy/weed-service.compose.override.yaml --profile gpu down`.
 - Suggestions for the service are in `docs/weed-service-notes.md`.
 
-## CropSager rover
+### CropSager rover
 
 The robot car (Yahboom ROSMASTER R2 with a Jetson and two ZED Mini cameras). Step 1 connects the two
 cameras: the agent in `rover/` (see `rover/README.md`) sends photo pairs to the backend, which
@@ -76,7 +155,7 @@ CropSager shows the rover's status, a Take photos button and the photos.
 - With Supabase, run `supabase/migrations/0005_rover.sql` first. `MOCK_STORAGE=1` needs nothing.
 - Tests: `npm test` (API tests start their own mock-mode server on port 8091; agent tests use the fake camera).
 
-### Network (backend on this laptop)
+#### Network (backend on this laptop)
 
 The Jetson calls the Expo dev server over Wi-Fi, so both must be on the same network:
 
@@ -92,42 +171,3 @@ The Jetson calls the Expo dev server over Wi-Fi, so both must be on the same net
      laptop's mobile hotspot (Settings > Network > Mobile hotspot) or a phone hotspot, and join both the
      laptop and the Jetson to it.
 3. The weed service stays bound to 127.0.0.1; only the backend calls it.
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
