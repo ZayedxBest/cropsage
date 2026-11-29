@@ -1,6 +1,6 @@
 import type { TextStyle, ViewStyle } from "react-native";
 
-// Per-screen layout flipping (no I18nManager). See CLAUDE.md.
+// Per-screen layout flipping (no I18nManager). See docs/ENGINEERING.md.
 
 /** A horizontal row that starts on the reading side. */
 export const row = (rtl: boolean): ViewStyle => ({ flexDirection: rtl ? "row-reverse" : "row" });

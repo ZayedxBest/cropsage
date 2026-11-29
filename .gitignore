@@ -50,3 +50,7 @@ rover/config.yaml
 rover/.env
 rover/queue/
 __pycache__/
+
+# local AI tool config
+.claude/
+CLAUDE.md

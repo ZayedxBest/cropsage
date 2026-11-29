@@ -1,4 +1,4 @@
-@AGENTS.md
+See also [AGENTS.md](../AGENTS.md) for the Expo tooling rules.
 
 # CropSage
 

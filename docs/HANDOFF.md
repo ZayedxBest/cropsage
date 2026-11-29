@@ -45,7 +45,7 @@ The repo has **no GitHub remote**. It travels as `cropsage.bundle` (all branches
 - Secrets only in the git-ignored `.env` and `rover/.env`: never in code, logs, chat or screenshots.
 - Never modify Tahnoon's `weed-vlm-service` repo; suggestions go to `docs/weed-service-notes.md`.
 - The weed service stays bound to 127.0.0.1 (our override does this); only the backend calls it.
-- No `npm audit fix --force`. Follow `CLAUDE.md` / `AGENTS.md`.
+- No `npm audit fix --force`. Follow `docs/ENGINEERING.md` / `AGENTS.md`.
 
 ## Set up the new laptop
 
